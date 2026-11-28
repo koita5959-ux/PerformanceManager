@@ -127,6 +127,16 @@ function renderSettings() {
   const cap = Math.min(target.max_workers, $("engine").value === "browser" ? 2 : 10);
   $("workers").max = cap;
   if (+$("workers").value > cap) $("workers").value = cap;
+  const rampOption = $("mode").querySelector('option[value="ramp"]');
+  rampOption.disabled = cap < 2;
+  if (cap < 2 && $("mode").value === "ramp") {
+    $("mode").value = "steady";
+    notice("この条件では並列数が1までのため、段階的に増加できません。継続負荷に切り替えました。", true);
+  }
+  if ($("mode").value === "ramp" && +$("workers").value < 2) $("workers").value = 2;
+  $("mode-help").textContent = cap < 2 ?
+    "この条件では並列数の上限が1のため、段階的に増加できません。" :
+    "一斉に1回、一定時間繰り返す、または並列枠を段階的に増やす方法です。";
   updateEstimate();
 }
 
@@ -159,6 +169,10 @@ function updateEstimate() {
   updateScenarioAvailability();
   const mode = $("mode").value;
   const burst = mode === "burst";
+  $("workers").min = mode === "ramp" ? 2 : 1;
+  $("workers-help").textContent = mode === "ramp" ?
+    "1枠から始め、ここで指定した並列数まで増やします。段階的増加は2枠以上で指定します。" :
+    "同時に動かす処理の枠数です。利用者数そのものを保証する値ではありません。";
   $("seconds").disabled = burst;
   $("seconds-help").textContent = burst ?
     "一斉バーストでは実行時間を指定しません。表示中の数値は使われません。" :
@@ -175,7 +189,7 @@ function updateEstimate() {
     target?.scenarios.find(scenario => scenario.id === input.value)?.name).filter(Boolean);
   const workers = $("workers").valueAsNumber;
   const seconds = $("seconds").valueAsNumber;
-  const validWorkers = Number.isInteger(workers) && workers >= 1 && workers <= Number($("workers").max);
+  const validWorkers = Number.isInteger(workers) && workers >= Number($("workers").min) && workers <= Number($("workers").max);
   const validSeconds = burst || (Number.isInteger(seconds) && seconds >= 3 && seconds <= 60);
   const lines = [];
   if (target) lines.push("対象：" + target.name + "（" + target.release + "）");
@@ -192,7 +206,13 @@ function updateEstimate() {
     const slots = engine === "mixed" ? "HTTP " + workers + "枠とブラウザー1枠" : workers + "並列枠";
     if (burst) lines.push("実行：" + slots + "で各1回実行します。開始時刻は完全には同時になりません。");
     if (mode === "steady") lines.push("実行：" + slots + "で、" + seconds + "秒間、処理を繰り返します。");
-    if (mode === "ramp") lines.push("実行：" + seconds + "秒の前半約6割で、" + slots + "まで段階的に増やし、処理を繰り返します。");
+    if (mode === "ramp") {
+      const interval = number(seconds * .6 / workers);
+      const steps = Array.from({length: workers}, (_, index) => String(index + 1)).join(" → ");
+      const kind = engine === "mixed" ? "HTTP" : engine === "browser" ? "ブラウザー" : "HTTP";
+      lines.push("実行：" + kind + "は1枠から開始し、約" + interval + "秒ごとに " + steps + " 枠へ増やします。" + seconds + "秒間、処理を繰り返します。");
+      if (engine === "mixed") lines.push("ブラウザーは1枠で実行し、段階的には増えません。");
+    }
     if (burst && (chosen.length > workers || (engine === "mixed" && chosen.length > 1))) {
       lines.push("選択を確認：一斉バーストではシナリオ数を並列数以下にしてください。HTTP＋ブラウザーでは1件のみ選べます。");
     }
@@ -418,7 +438,12 @@ $("environment-select").addEventListener("change", event => {
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
 $("target").addEventListener("change", () => {$("scenarios").replaceChildren(); renderSettings();});
 $("engine").addEventListener("change", renderSettings);
-$("mode").addEventListener("change", updateEstimate);
+$("mode").addEventListener("change", () => {
+  if ($("mode").value === "ramp" && +$("workers").value < 3) {
+    $("workers").value = Math.min(3, Number($("workers").max));
+  }
+  updateEstimate();
+});
 $("scenarios").addEventListener("change", updateEstimate);
 $("workers").addEventListener("input", updateEstimate);
 $("seconds").addEventListener("input", updateEstimate);
