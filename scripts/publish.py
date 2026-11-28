@@ -42,11 +42,19 @@ def main():
     parser = argparse.ArgumentParser(description='変更確認後に Git へ記録し、GitHub に送信します。')
     parser.add_argument('--check', action='store_true', help='変更を表示するだけで、記録・送信しません')
     parser.add_argument('-m', '--message', help='変更内容を表すコミットメッセージ')
+    parser.add_argument('--without-db', action='store_true', help='参照用 DB を更新せずに送信します')
     args = parser.parse_args()
     branch = git('branch', '--show-current', capture=True).stdout.strip()
     remote = git('remote', 'get-url', 'origin', capture=True).stdout.strip()
     if branch != 'main' or remote != REMOTE:
         raise SystemExit('想定する main ブランチまたは送信先ではないため中止しました。')
+    if not args.without_db:
+        tracked = subprocess.run(['git', 'ls-files', '--error-unmatch', '--', 'docs/reference.sqlite3'],
+                                 cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        dirty = git('status', '--porcelain', '--', 'docs/reference.sqlite3', capture=True).stdout.strip()
+        if tracked.returncode == 0 and dirty:
+            raise SystemExit('参照用 DB に未記録の変更があるため、上書きを中止しました。')
+        subprocess.run([sys.executable, 'scripts/export_db.py', '--check'], cwd=ROOT, check=True)
     schema = generated_schema()
     current_schema = SCHEMA.read_text(encoding='utf-8') if SCHEMA.exists() else ''
     if schema != current_schema:
@@ -79,6 +87,8 @@ def main():
         raise SystemExit('変更内容が空のため中止しました。')
     if input('表示した変更と未追跡ファイルを確認し、公開しますか？ [yes/N]: ').strip() != 'yes':
         raise SystemExit('中止しました。')
+    if not args.without_db:
+        subprocess.run([sys.executable, 'scripts/export_db.py'], cwd=ROOT, check=True)
     if schema != current_schema:
         SCHEMA.parent.mkdir(exist_ok=True)
         SCHEMA.write_text(schema, encoding='utf-8')
