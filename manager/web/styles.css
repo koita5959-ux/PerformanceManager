@@ -138,6 +138,12 @@ td.empty { color: var(--muted); }
 #view-monitor > .card:first-child { grid-column: 1 / -1; }
 #view-monitor .card-title { padding-bottom: .55rem; }
 #view-monitor th, #view-monitor td { padding-block: .12rem; line-height: 1.25; vertical-align: middle; }
+.selected-host-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.selected-host-metrics div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem .5rem; padding: .4rem .55rem; background: #edf5f2; border-radius: .4rem; }
+.selected-host-metrics span { color: #435b58; font-size: .78rem; }
+.selected-host-metrics strong { color: #17483e; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.selected-host-hint { color: var(--muted); font-size: .72rem; line-height: 1.4; margin: .3rem 0 .55rem; }
+.container-table-title { font-size: .85rem; margin: .25rem 0 .35rem; }
 #cpu-chart { width: 100%; display: block; cursor: crosshair; }
 .monitor-selection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
 .monitor-selection .outline { padding: .25rem .55rem; font-size: .75rem; }

@@ -465,6 +465,14 @@ function renderMonitorSelection() {
   $("container-caption").textContent = selected ?
     "tb1 · " + (latest ? "最新" : "選択中") + " · " + time(selected.timestamp) :
     "CPUと対応する採取データがありません。";
+  $("selected-host-cpu").textContent = Number.isFinite(selected?.cpu_percent) ? number(selected.cpu_percent) + "%" : "未取得";
+  const total = selected?.mem_total_mib;
+  const available = selected?.mem_available_mib;
+  const hasMemory = Number.isFinite(total) && Number.isFinite(available) && total >= available;
+  $("selected-host-memory").textContent = hasMemory ? number(total - available) + " / " + number(total) + " MiB" : "未取得";
+  $("selected-host-hint").textContent = hasMemory ? "メモリ使用量は総容量から利用可能量を引いた目安です。" :
+    Number.isFinite(available) ? "この時刻は総容量が未記録のため使用量を算出できません。利用可能：" + number(available) + " MiB" :
+    "この時刻のメモリ使用量は取得できません。";
   const focusedSort = $("container-table").contains(document.activeElement) ? document.activeElement.dataset.sortKey : null;
   const {key, direction} = state.containerSort;
   const containers = [...(selected?.containers || [])];

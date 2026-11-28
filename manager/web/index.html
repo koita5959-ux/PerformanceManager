@@ -120,7 +120,13 @@
         <div class="monitor-selection"><p class="muted" id="chart-caption" aria-live="polite"></p><button id="monitor-latest" type="button" class="outline" disabled>最新に戻す</button></div>
       </section>
       <section class="card">
-        <header class="card-title"><h2>コンテナ別メモリ</h2><p id="container-caption"></p></header>
+        <header class="card-title"><h2>選択時刻のサーバーとコンテナ</h2><p id="container-caption"></p></header>
+        <div class="selected-host-metrics" aria-label="選択時刻のサーバー全体の状態">
+          <div><span>CPU使用率</span><strong id="selected-host-cpu">—</strong></div>
+          <div><span>メモリ使用量</span><strong id="selected-host-memory">—</strong></div>
+        </div>
+        <p class="selected-host-hint" id="selected-host-hint">メモリ使用量は総容量から利用可能量を引いた目安です。</p>
+        <h3 class="container-table-title">コンテナ別メモリ</h3>
         <div id="container-table" class="table-wrapper"></div>
       </section>
     </section>

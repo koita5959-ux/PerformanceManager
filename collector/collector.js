@@ -77,7 +77,7 @@ function sample() {
   const load = read(base + "/loadavg").trim().split(/\s+/).slice(0, 3);
   const record = {
     timestamp: new Date().toISOString(), host: source, cpu_percent: cpu(),
-    mem_available_mib: memory.MemAvailable ?? null, swap_used_mib: swap,
+    mem_total_mib: memory.MemTotal ?? null, mem_available_mib: memory.MemAvailable ?? null, swap_used_mib: swap,
     load_average: load.length === 3 ? load.map(Number) : null, containers: containers()
   };
   try {
