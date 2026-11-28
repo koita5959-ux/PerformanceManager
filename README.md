@@ -87,3 +87,15 @@ Docker Compose の原本は `deploy/compose/` で Git 管理し、実際の運�
     diff -u deploy/compose/collector.compose.yaml ~/docker-templates/PerformanceManager/collector.compose.yaml
 
 適用する場合は、必要に応じて運用側のファイルをバックアップしてから原本をコピーし、Compose の設定検証後に対象コンテナを更新する。原本内の相対パスは運用先を基準としており、運用先の Compose ファイルから実行する。
+
+### 変更の記録と GitHub への送信
+
+公開前の確認だけを行う場合：
+
+    python3 scripts/publish.py --check
+
+変更を確認して記録・送信する場合：
+
+    python3 scripts/publish.py -m "変更内容を短く記入"
+
+スクリプトは一時 DB から構造だけを生成し、運用中の DB は読み取らない。Docker 定義の原本と運用先の差、Git の変更と公開先を表示し、確認後に変更をコミットして Push する。未追跡ファイルの中身は自動表示されないため、公開に適した内容か事前に確認する。Docker 定義に差があれば、内容を確認して解消するまで送信しない。認証情報や実データは `.gitignore` で除外しているが、公開前には変更内容を確認する。送信に失敗しても作成済みのコミットはローカルに残り、再実行できる。
