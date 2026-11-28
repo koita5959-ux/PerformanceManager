@@ -241,7 +241,14 @@ function live(run) {
   $("linux-run-warning").hidden = state.environment === "linux" || !active;
   $("run-state").textContent = names[run.status];
   $("run-state").className = "badge " + run.status;
-  $("run-subtitle").textContent = run.config.target_name + " · " + time(run.created);
+  $("run-subtitle").textContent = run.config.target_name;
+  $("run-period").hidden = false;
+  $("run-period").textContent = "開始：" + time(run.created) + "　終了：" + (run.ended ? time(run.ended) : "実行中");
+  $("run-duration").hidden = false;
+  const elapsed = run.ended ? (Date.parse(run.ended) - Date.parse(run.created)) / 1000 : null;
+  $("run-duration-value").textContent = elapsed !== null && Number.isFinite(elapsed) && elapsed >= 0 ?
+    elapsed.toLocaleString("ja-JP", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " 秒" :
+    active ? "計測中" : "取得できません";
   const successes = run.summary.reduce((sum, row) => sum + row.ok, 0);
   $("stat-count").textContent = number(run.count);
   $("stat-ok").textContent = number(successes);

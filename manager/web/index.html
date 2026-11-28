@@ -67,12 +67,17 @@
         </section>
         <section class="card current">
           <header class="card-title inline"><div><h2>実行状況</h2><p id="run-subtitle">テストを開始すると結果が表示されます。</p></div><span id="run-state" class="badge">待機中</span></header>
+          <p id="run-period" class="run-period" hidden></p>
           <div class="stats">
             <div><span>計測件数</span><strong id="stat-count">—</strong></div>
             <div><span>成功</span><strong id="stat-ok">—</strong></div>
             <div><span>失敗・タイムアウト</span><strong id="stat-errors">—</strong></div>
           </div>
           <div id="live-summary"></div>
+          <div id="run-duration" class="run-duration" hidden>
+            <div><span>テスト全体の経過時間</span><strong id="run-duration-value">—</strong></div>
+            <p>管理画面の開始記録から終了記録まで。準備・結果取得の時間を含みます。</p>
+          </div>
           <p id="run-reason" class="muted" hidden></p>
           <div class="form-actions">
             <button type="button" id="stop" class="danger" hidden>テスト停止</button>
