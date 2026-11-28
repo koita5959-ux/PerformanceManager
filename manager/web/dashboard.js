@@ -12,7 +12,8 @@ const jst = new Intl.DateTimeFormat("ja-JP", {dateStyle: "short", timeStyle: "me
 const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone: "Asia/Tokyo"});
 const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
 const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false,
-  historySort: {key: "created", direction: "desc"}, monitorPoints: [], monitorTimestamp: null, monitorExpired: false, monitorLatest: null};
+  historySort: {key: "created", direction: "desc"}, monitorPoints: [], monitorTimestamp: null, monitorExpired: false, monitorLatest: null,
+  containerSort: {key: "name", direction: "asc"}};
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -464,8 +465,29 @@ function renderMonitorSelection() {
   $("container-caption").textContent = selected ?
     "tb1 · " + (latest ? "最新" : "選択中") + " · " + time(selected.timestamp) :
     "CPUと対応する採取データがありません。";
-  table($("container-table"), ["コンテナ名", "コンテナID", "メモリ"], (selected?.containers || []).map(item =>
-    [item.name || "名前未取得", item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。");
+  const focusedSort = $("container-table").contains(document.activeElement) ? document.activeElement.dataset.sortKey : null;
+  const {key, direction} = state.containerSort;
+  const containers = [...(selected?.containers || [])];
+  containers.sort((a, b) => {
+    const first = key === "name" ? a.name : key === "id" ? a.id : a.memory_mib;
+    const second = key === "name" ? b.name : key === "id" ? b.id : b.memory_mib;
+    const missingA = first == null || first === "" || (key === "memory" && !Number.isFinite(first));
+    const missingB = second == null || second === "" || (key === "memory" && !Number.isFinite(second));
+    if (missingA !== missingB) return missingA ? 1 : -1;
+    const order = missingA ? 0 : key === "memory" ? first - second :
+      String(first).localeCompare(String(second), "ja", {numeric: true});
+    return (direction === "asc" ? 1 : -1) * order || String(a.id).localeCompare(String(b.id));
+  });
+  table($("container-table"), ["コンテナ名", "コンテナID", "メモリ"], containers.map(item =>
+    [item.name || "名前未取得", item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。", {
+      keys: ["name", "id", "memory"], current: state.containerSort,
+      select: key => {
+        const previous = state.containerSort;
+        state.containerSort = {key, direction: previous.key === key && previous.direction === "asc" ? "desc" : "asc"};
+        renderMonitorSelection();
+      }
+    });
+  if (focusedSort) $("container-table").querySelector('[data-sort-key="' + focusedSort + '"]')?.focus({preventScroll: true});
   graph(points, points.length ? selected : null);
 }
 
