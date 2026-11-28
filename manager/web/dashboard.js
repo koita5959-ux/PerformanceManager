@@ -112,9 +112,15 @@ function renderSettings() {
     box.type = "checkbox";
     box.name = "scenario";
     box.value = scenario.id;
-    box.disabled = (engine !== "browser" && !scenario.http) || (engine !== "http" && !scenario.browser);
-    box.checked = !box.disabled && (previous.length ? previous.includes(scenario.id) : index === 0);
-    label.append(box, document.createTextNode(scenario.name));
+    const supported = !((engine !== "browser" && !scenario.http) || (engine !== "http" && !scenario.browser));
+    box.dataset.supported = String(supported);
+    box.checked = supported && (previous.length ? previous.includes(scenario.id) : index === 0);
+    const description = element("span", undefined, "choice-content");
+    const reason = element("small", "", "choice-reason");
+    reason.id = "scenario-reason-" + index;
+    box.setAttribute("aria-describedby", reason.id);
+    description.append(element("span", scenario.name), reason);
+    label.append(box, description);
     return label;
   });
   $("scenarios").replaceChildren(...tiles);
@@ -124,7 +130,33 @@ function renderSettings() {
   updateEstimate();
 }
 
+function updateScenarioAvailability() {
+  const mode = $("mode").value;
+  const mixed = $("engine").value === "mixed";
+  const workers = $("workers").valueAsNumber;
+  const validWorkers = Number.isInteger(workers) && workers >= 1 && workers <= Number($("workers").max);
+  const limit = mode === "burst" ? (mixed ? 1 : validWorkers ? Math.min(workers, 6) : 0) : 6;
+  const boxes = [...$("scenarios").querySelectorAll("input")];
+  const count = boxes.filter(box => box.checked).length;
+  let explanation = mode === "burst" && mixed ?
+    "HTTP＋ブラウザーの一斉バーストでは、シナリオを1件選べます。" :
+    mode === "burst" ? (validWorkers ? "一斉バーストでは、並列数以下（最大6件）を選べます。" : "並列数を正しく入力すると、選べる件数が決まります。") :
+    "シナリオは最大6件選べます。";
+  if (count > limit && limit > 0) explanation += " 選択済みの項目を解除して、上限以下にしてください。";
+  else if (limit > 0 && count >= limit) explanation += " 別の項目を選ぶには、選択中の項目を解除してください。";
+  $("scenario-limit").textContent = explanation;
+  for (const box of boxes) {
+    const supported = box.dataset.supported === "true";
+    const atLimit = !box.checked && count >= limit;
+    box.disabled = !supported || atLimit;
+    const reason = box.closest("label").querySelector(".choice-reason");
+    reason.textContent = !supported ? "この計測方式には未対応" : atLimit ?
+      (limit === 0 ? "並列数を入力してください" : "選択上限に達しています") : "";
+  }
+}
+
 function updateEstimate() {
+  updateScenarioAvailability();
   const mode = $("mode").value;
   const burst = mode === "burst";
   $("seconds").disabled = burst;
@@ -395,6 +427,12 @@ $("logout").addEventListener("click", async () => {
 $("test-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (state.environment !== "linux") return;
+  const scenarioCount = $("scenarios").querySelectorAll("input:checked").length;
+  if (!scenarioCount || scenarioCount > 6 || ($("mode").value === "burst" &&
+      (scenarioCount > $("workers").valueAsNumber || ($("engine").value === "mixed" && scenarioCount > 1)))) {
+    notice("シナリオの選択数を確認してください。", true);
+    return;
+  }
   notice("");
   state.busy = true;
   $("start").disabled = true;

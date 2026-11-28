@@ -47,7 +47,7 @@
             <label for="target">テスト対象</label>
             <select id="target" name="target" required aria-describedby="target-help"></select>
             <p class="field-help" id="target-help">試験するアプリを選びます。専用サンプルは、この管理アプリ内の練習用ページです。</p>
-            <fieldset><legend>シナリオ</legend><p class="field-help">選んだアプリの、試験したい動作を選びます。複数選択できます。</p><div id="scenarios" class="choices"></div></fieldset>
+            <fieldset aria-describedby="scenario-help scenario-limit"><legend>シナリオ</legend><p class="field-help" id="scenario-help">試験する動作を選びます。複数選ぶと、それぞれを別々に計測します。</p><p class="scenario-limit" id="scenario-limit" aria-live="polite"></p><div id="scenarios" class="choices"></div></fieldset>
             <div class="pair">
               <div><label for="engine">計測方式</label><select name="engine" id="engine"><option value="http">HTTP</option><option value="browser">ブラウザー</option><option value="mixed">HTTP＋ブラウザー</option></select><p class="field-help">HTTP応答、ブラウザー表示、または両方を計測します。</p></div>
               <div><label for="mode">負荷モード</label><select name="mode" id="mode"><option value="burst">一斉バースト</option><option value="steady">継続負荷</option><option value="ramp">段階的に増加</option></select><p class="field-help">一斉に1回、一定時間繰り返す、または並列枠を段階的に増やす方法です。</p></div>

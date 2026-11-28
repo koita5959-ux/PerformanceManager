@@ -66,7 +66,11 @@ select { appearance: none; padding-right: 2rem; background-image: linear-gradien
 .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .42rem; }
 .choice { display: flex; align-items: center; gap: .45rem; padding: .5rem .45rem; border: 1px solid var(--line); border-radius: .48rem; font-weight: 500; }
 .choice:has(input:checked) { border-color: #67ad9f; background: #eff8f5; color: #17483e; }
-.choice:has(input:disabled) { opacity: .6; }
+.choice:has(input:disabled) { background: #f3f5f6; color: #697782; }
+.choice-content { display: grid; gap: .12rem; min-width: 0; }
+.choice-reason { color: #596b77; font-size: .7rem; font-weight: 400; line-height: 1.35; }
+.choice-reason:empty { display: none; }
+.scenario-limit { color: #355b53; background: #eef7f4; border-radius: .4rem; padding: .45rem .6rem; font-size: .78rem; line-height: 1.5; margin: .3rem 0 .5rem; }
 input[type=checkbox] { accent-color: var(--accent); inline-size: 1rem; block-size: 1rem; margin: .1rem; flex: none; }
 .field-help { color: var(--muted); font-size: .78rem; line-height: 1.55; margin: .22rem 0 .2rem; font-weight: 400; }
 fieldset .field-help { margin-bottom: .5rem; }
