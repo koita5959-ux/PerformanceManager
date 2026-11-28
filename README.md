@@ -1,6 +1,6 @@
 # PerformanceManager
 
-開発用Linuxサーバーで動くストレステスト管理アプリ。Windowsのブラウザーから操作する。
+開発用Linuxサーバーで動くストレステスト管理アプリ。Windowsのブラウザーから操作する。現状と今後の方針は [仕様書](_works/WebApp_PerformanceManager_Codex.md) を参照。
 
 ## 画面を開く
 
@@ -83,7 +83,7 @@ config/targets.example.json を参考に config/targets.json を作る。アプ�
 
 Manager に新しいコードを反映するには管理サービスの再起動が必要。Runner はホストネットワークを使うため、この Linux のループバック上の専用サンプルにも接続できる。対象の `127.0.0.1` は Runner が動くホストを指す。停止は `docker compose -f ~/docker-templates/PerformanceManager/runner.compose.yaml stop`。コンテナの再作成で Runner 内の一時データは消えるが、取得済みの結果は管理側 DB に残る。
 
-Runner が未起動または認証キー不一致の場合、テストは開始できない。管理側が停止中の監視データは Collector の容量制限付きファイルに残る範囲のみ取得できる。Runner・Collector とも VPS への安全な通信、データ再送、環境選択、運用手順は未実装であり、このまま VPS に配置しない。Runner API の認証と Chromium の起動は確認済み。負荷試験の開始・停止・結果保存の一連の動作は未検証。通信断時の結果再取得は未実装。
+Runner が未起動または認証キー不一致の場合、テストは開始できない。管理側が停止中の監視データは Collector の容量制限付きファイルに残る範囲のみ取得できる。Runner・Collector とも VPS への安全な通信、データ再送、環境選択、運用手順は未実装であり、このまま VPS に配置しない。Runner API の認証と Chromium の起動、専用サンプルでの HTTP・HTTP＋ブラウザーの実行と結果表示は確認済み。停止・異常終了・通信断を含む一連の受入試験は未完了。通信断時の結果再取得は未実装。
 
 ## 監視データの保存期間
 
