@@ -68,7 +68,11 @@ select { appearance: none; padding-right: 2rem; background-image: linear-gradien
 .choice:has(input:checked) { border-color: #67ad9f; background: #eff8f5; color: #17483e; }
 .choice:has(input:disabled) { opacity: .6; }
 input[type=checkbox] { accent-color: var(--accent); inline-size: 1rem; block-size: 1rem; margin: .1rem; flex: none; }
-.form-hint { min-height: 2rem; }
+.field-help { color: var(--muted); font-size: .78rem; line-height: 1.55; margin: .22rem 0 .2rem; font-weight: 400; }
+fieldset .field-help { margin-bottom: .5rem; }
+.execution-preview { margin-top: .45rem; padding: .9rem 1rem; background: #f1f7f5; border: 1px solid #cfe3dc; border-radius: .6rem; }
+.execution-preview h3 { margin: 0 0 .5rem; font-size: .9rem; color: #17483e; }
+.execution-preview p { color: #344a54; font-size: .82rem; line-height: 1.65; margin: .25rem 0 0; overflow-wrap: anywhere; }
 button, .outline { border: 1px solid transparent; background: white; border-radius: .5rem; color: var(--ink); padding: .54rem .83rem; font: inherit; font-weight: 650; font-size: .875rem; cursor: pointer; text-decoration: none; display: inline-block; }
 .primary { color: white; background: var(--accent); }
 .primary:hover { background: var(--accent-dark); }

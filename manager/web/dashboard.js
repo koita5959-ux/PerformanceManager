@@ -125,13 +125,40 @@ function renderSettings() {
 }
 
 function updateEstimate() {
-  const burst = $("mode").value === "burst";
+  const mode = $("mode").value;
+  const burst = mode === "burst";
   $("seconds").disabled = burst;
   const engine = $("engine").value;
-  const limits = engine === "mixed" ? "HTTP 300件・ブラウザー 12件" : engine === "http" ? "HTTP 300件" : "ブラウザー 12件";
-  $("estimate").textContent = burst ? "各並列枠で1回実行します。" :
-    "設定時間内に繰り返します。上限 " + limits + "。";
-  if (engine === "mixed") $("estimate").textContent += " ブラウザーは別に1枠で計測します。";
+  const target = selectedTarget();
+  const chosen = [...$("scenarios").querySelectorAll("input:checked")].map(input =>
+    target?.scenarios.find(scenario => scenario.id === input.value)?.name).filter(Boolean);
+  const workers = $("workers").valueAsNumber;
+  const seconds = $("seconds").valueAsNumber;
+  const validWorkers = Number.isInteger(workers) && workers >= 1 && workers <= Number($("workers").max);
+  const validSeconds = burst || (Number.isInteger(seconds) && seconds >= 3 && seconds <= 60);
+  const lines = [];
+  if (target) lines.push("対象：" + target.name + "（" + target.release + "）");
+  lines.push("シナリオ：" + (chosen.length ? chosen.join("、") : "選択してください"));
+  const engineDescription = {
+    http: "HTTP応答の完了までを計測します。画面の表示時間は含みません。",
+    browser: "ブラウザーで操作し、結果の表示を確認するまでを計測します。",
+    mixed: "HTTP応答と、ブラウザーで結果の表示を確認するまでを別々に計測します。"
+  };
+  lines.push("計測：" + engineDescription[engine]);
+  if (!validWorkers || !validSeconds) {
+    lines.push("並列数と実行時間を指定された範囲で入力してください。");
+  } else {
+    const slots = engine === "mixed" ? "HTTP " + workers + "枠とブラウザー1枠" : workers + "並列枠";
+    if (burst) lines.push("実行：" + slots + "で各1回実行します。開始時刻は完全には同時になりません。");
+    if (mode === "steady") lines.push("実行：" + slots + "で、" + seconds + "秒間、処理を繰り返します。");
+    if (mode === "ramp") lines.push("実行：" + seconds + "秒の前半約6割で、" + slots + "まで段階的に増やし、処理を繰り返します。");
+    if (burst && (chosen.length > workers || (engine === "mixed" && chosen.length > 1))) {
+      lines.push("選択を確認：一斉バーストではシナリオ数を並列数以下にしてください。HTTP＋ブラウザーでは1件のみ選べます。");
+    }
+  }
+  lines.push("上限：" + (engine === "mixed" ? "HTTP 300件、ブラウザー 12件" : engine === "http" ? "HTTP 300件" : "ブラウザー 12件") + "。途中で上限に達すると、その方式の実行を終了します。");
+  if (!burst) lines.push("設定時間を過ぎても、開始済みの処理の完了を待つ場合があります。");
+  $("execution-preview").replaceChildren(...lines.map(line => element("p", line)));
 }
 
 function renderSummary(container, run) {
@@ -351,6 +378,9 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
 $("target").addEventListener("change", () => {$("scenarios").replaceChildren(); renderSettings();});
 $("engine").addEventListener("change", renderSettings);
 $("mode").addEventListener("change", updateEstimate);
+$("scenarios").addEventListener("change", updateEstimate);
+$("workers").addEventListener("input", updateEstimate);
+$("seconds").addEventListener("input", updateEstimate);
 $("history-search").addEventListener("input", renderHistory);
 $("history-status").addEventListener("change", renderHistory);
 $("history-sort").addEventListener("change", renderHistory);

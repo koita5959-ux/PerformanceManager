@@ -45,17 +45,21 @@
           <header class="card-title"><h2>実行設定</h2><p>対象と負荷を選択してください。</p></header>
           <form id="test-form">
             <label for="target">テスト対象</label>
-            <select id="target" name="target" required></select>
-            <fieldset><legend>シナリオ</legend><div id="scenarios" class="choices"></div></fieldset>
+            <select id="target" name="target" required aria-describedby="target-help"></select>
+            <p class="field-help" id="target-help">試験するアプリを選びます。専用サンプルは、この管理アプリ内の練習用ページです。</p>
+            <fieldset><legend>シナリオ</legend><p class="field-help">選んだアプリの、試験したい動作を選びます。複数選択できます。</p><div id="scenarios" class="choices"></div></fieldset>
             <div class="pair">
-              <div><label for="engine">計測方式</label><select name="engine" id="engine"><option value="http">HTTP</option><option value="browser">ブラウザー</option><option value="mixed">HTTP＋ブラウザー</option></select></div>
-              <div><label for="mode">負荷モード</label><select name="mode" id="mode"><option value="burst">一斉バースト</option><option value="steady">継続負荷</option><option value="ramp">段階的に増加</option></select></div>
+              <div><label for="engine">計測方式</label><select name="engine" id="engine"><option value="http">HTTP</option><option value="browser">ブラウザー</option><option value="mixed">HTTP＋ブラウザー</option></select><p class="field-help">HTTP応答、ブラウザー表示、または両方を計測します。</p></div>
+              <div><label for="mode">負荷モード</label><select name="mode" id="mode"><option value="burst">一斉バースト</option><option value="steady">継続負荷</option><option value="ramp">段階的に増加</option></select><p class="field-help">一斉に1回、一定時間繰り返す、または並列枠を段階的に増やす方法です。</p></div>
             </div>
             <div class="pair">
-              <div><label for="workers">並列数</label><input name="workers" id="workers" type="number" min="1" max="10" value="2" required></div>
-              <div><label for="seconds">実行時間（秒）</label><input name="seconds" id="seconds" type="number" min="3" max="60" value="10" required></div>
+              <div><label for="workers">並列数</label><input name="workers" id="workers" type="number" min="1" max="10" value="2" required><p class="field-help">同時に動かす処理の枠数です。利用者数そのものを保証する値ではありません。</p></div>
+              <div><label for="seconds">実行時間（秒）</label><input name="seconds" id="seconds" type="number" min="3" max="60" value="10" required><p class="field-help">継続・段階負荷の実行時間です。一斉バーストでは指定しません。</p></div>
             </div>
-            <p class="form-hint" id="estimate"></p>
+            <section class="execution-preview" aria-labelledby="preview-title">
+              <h3 id="preview-title">この設定で行うこと</h3>
+              <div id="execution-preview" aria-live="polite"></div>
+            </section>
             <div class="form-actions"><button class="primary" id="start" type="submit" disabled>テスト開始</button></div>
           </form>
         </section>
