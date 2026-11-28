@@ -41,9 +41,15 @@ Collectorは独立したコンテナで、既存アプリのComposeと別に管�
 
     mkdir -p data/collector
     export PM_UID="$(id -u)" PM_GID="$(id -g)"
-    docker build -t performance-manager-collector:1.0.0 collector
+    docker build -t performance-manager-collector:1.1.0 collector
     docker compose -f ~/docker-templates/PerformanceManager/collector.compose.yaml up -d
     docker compose -f ~/docker-templates/PerformanceManager/collector.compose.yaml ps
+
+コンテナ名は Linux 側の `performance-manager-container-names.service` が Docker の一覧から取得し、Collector が採取時の名前を記録する。名前が取得できない場合や導入前の記録は「名前未取得」と表示する。Collector コンテナ自体に Docker ソケットは渡さない。名前取得サービスは Docker を操作できる権限を持つ開発ユーザーで動作する。
+
+    install -D -m 0644 deploy/performance-manager-container-names.service ~/.config/systemd/user/performance-manager-container-names.service
+    systemctl --user daemon-reload
+    systemctl --user enable --now performance-manager-container-names.service
 
 停止は同じ環境変数を設定して docker compose -f ~/docker-templates/PerformanceManager/collector.compose.yaml stop を実行する。VPSへ展開する場合はローカルで検証したイメージを移送し、採取元名、権限、保存先を現地で確認する。
 

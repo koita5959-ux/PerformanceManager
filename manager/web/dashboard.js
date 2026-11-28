@@ -464,8 +464,8 @@ function renderMonitorSelection() {
   $("container-caption").textContent = selected ?
     "tb1 · " + (latest ? "最新" : "選択中") + " · " + time(selected.timestamp) :
     "CPUと対応する採取データがありません。";
-  table($("container-table"), ["コンテナID", "メモリ"], (selected?.containers || []).map(item =>
-    [item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。");
+  table($("container-table"), ["コンテナ名", "コンテナID", "メモリ"], (selected?.containers || []).map(item =>
+    [item.name || "名前未取得", item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。");
   graph(points, points.length ? selected : null);
 }
 

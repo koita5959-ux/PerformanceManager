@@ -41,7 +41,18 @@ function meminfo() {
     .map(match => [match[1], Number(match[2]) / 1024]));
 }
 
+function containerNames() {
+  try {
+    const snapshot = JSON.parse(read(path.join('/out', 'container-names.json')));
+    const age = Date.now() - Date.parse(snapshot.timestamp);
+    if (!Number.isFinite(age) || age < -5000 || age > 45000 ||
+        !snapshot.names || typeof snapshot.names !== 'object') return {};
+    return snapshot.names;
+  } catch { return {}; }
+}
+
 function containers() {
+  const names = containerNames();
   const groups = [
     [base + "/cgroup/system.slice", /^docker-([0-9a-f]{64})\.scope$/],
     [base + "/cgroup/docker", /^([0-9a-f]{64})$/],
@@ -53,7 +64,8 @@ function containers() {
       if (!id || found.has(id)) continue;
       const current = read(path.join(folder, entry.name, "memory.current")).trim();
       if (!/^\d+$/.test(current)) continue;
-      found.set(id, {id, memory_mib: Number(current) / 1048576});
+      const name = typeof names[id] === 'string' ? names[id] : null;
+      found.set(id, {id, name, memory_mib: Number(current) / 1048576});
     }
   }
   return [...found.values()];
