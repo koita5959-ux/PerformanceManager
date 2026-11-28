@@ -133,6 +133,11 @@ td.empty { color: var(--muted); }
 #note-form { margin-top: 1rem; justify-items: start; }
 #note-form textarea { min-height: 4rem; }
 #detail-monitor, #run-reason { margin-top: .6rem; }
+#view-monitor { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+#view-monitor > .card { padding: .9rem 1rem; min-width: 0; }
+#view-monitor > .card:first-child { grid-column: 1 / -1; }
+#view-monitor .card-title { padding-bottom: .55rem; }
+#view-monitor th, #view-monitor td { padding-block: .12rem; line-height: 1.25; vertical-align: middle; }
 #cpu-chart { width: 100%; display: block; }
 .login-page {
   display: grid;
@@ -156,6 +161,8 @@ td.empty { color: var(--muted); }
 @media (max-width: 1050px) {
   body { grid-template-columns: 12rem minmax(0, 1fr); }
   .run-grid { grid-template-columns: minmax(0, 1fr); }
+  #view-monitor { grid-template-columns: minmax(0, 1fr); }
+  #view-monitor > .card:first-child { grid-column: auto; }
 }
 @media (max-width: 650px) {
   body { display: block; }

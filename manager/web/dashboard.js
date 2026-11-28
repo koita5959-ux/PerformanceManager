@@ -395,7 +395,7 @@ function graph(records) {
   const displayWidth = canvas.clientWidth;
   if (!displayWidth) return;
   const ratio = window.devicePixelRatio || 1;
-  const height = 230;
+  const height = 160;
   canvas.width = Math.round(displayWidth * ratio);
   canvas.height = height * ratio;
   canvas.style.height = height + "px";
