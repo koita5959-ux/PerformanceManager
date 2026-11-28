@@ -150,8 +150,8 @@ function updateScenarioAvailability() {
   const count = boxes.filter(box => box.checked).length;
   let explanation = mode === "burst" && mixed ?
     "HTTP＋ブラウザーの一斉バーストでは、シナリオを1件選べます。" :
-    mode === "burst" ? (validWorkers ? "一斉バーストでは、並列数以下（最大6件）を選べます。" : "並列数を正しく入力すると、選べる件数が決まります。") :
-    "シナリオは最大6件選べます。";
+    mode === "burst" ? (validWorkers ? "一斉バーストでは、並列数に合わせて最大" + Math.min(limit, boxes.filter(box => box.dataset.supported === "true").length) + "種類を選べます。" : "並列数を正しく入力すると、選べる件数が決まります。") :
+    "シナリオを複数選べます（最大" + Math.min(6, boxes.filter(box => box.dataset.supported === "true").length) + "種類）。";
   if (count > limit && limit > 0) explanation += " 選択済みの項目を解除して、上限以下にしてください。";
   else if (limit > 0 && count >= limit) explanation += " 別の項目を選ぶには、選択中の項目を解除してください。";
   $("scenario-limit").textContent = explanation;
@@ -222,12 +222,17 @@ function updateEstimate() {
   $("execution-preview").replaceChildren(...lines.map(line => element("p", line)));
 }
 
-function renderSummary(container, run) {
-  const rows = run.summary.map(item => [names[item.engine], scenarioName(run, item.scenario),
-    number(item.count), rate(item.ok, item.count), number(item.failed + item.timeouts),
-    number(item.p50), number(item.p95), number(item.p99), number(item.max), number(item.first_p50)]);
-  table(container, ["方式", "シナリオ", "件数", "成功率", "失敗等", "p50 ms", "p95 ms",
-    "p99 ms", "最大 ms", "初回表示 p50 ms"], rows, "計測データがありません。");
+function renderSummary(container, run, compact = false) {
+  const rows = run.summary.map(item => {
+    const common = [names[item.engine], scenarioName(run, item.scenario), number(item.count),
+      rate(item.ok, item.count), number(item.p95)];
+    return compact ? common : [names[item.engine], scenarioName(run, item.scenario),
+      number(item.count), rate(item.ok, item.count), number(item.failed + item.timeouts),
+      number(item.p50), number(item.p95), number(item.p99), number(item.max), number(item.first_p50)];
+  });
+  const labels = compact ? ["方式", "シナリオ", "件数", "成功率", "p95 ms"] :
+    ["方式", "シナリオ", "件数", "成功率", "失敗等", "p50 ms", "p95 ms", "p99 ms", "最大 ms", "初回表示 p50 ms"];
+  table(container, labels, rows, "計測データがありません。");
 }
 
 function live(run) {
@@ -247,7 +252,7 @@ function live(run) {
   $("stop").disabled = run.status === "stopping";
   $("to-history").hidden = active;
   $("start").disabled = active || state.busy || !state.targets.length;
-  renderSummary($("live-summary"), run);
+  renderSummary($("live-summary"), run, true);
 }
 
 async function refreshHistory() {
