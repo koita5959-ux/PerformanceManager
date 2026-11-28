@@ -2,7 +2,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +10,7 @@ DATA = Path(os.environ.get("PM_DATA", ROOT / "data")).resolve()
 DB = DATA / "runs.sqlite3"
 SAMPLE_ORIGIN = "http://127.0.0.1:5201"
 ACTIVE = ("running", "stopping")
+MONITOR_RETENTION = timedelta(days=7)
 
 
 def now():
@@ -139,7 +140,14 @@ def read_run(row, db, detailed=False):
     return run
 
 
+def prune_monitor_records():
+    cutoff = (datetime.now(timezone.utc) - MONITOR_RETENTION).isoformat()
+    with connect() as db:
+        return db.execute("DELETE FROM monitor_records WHERE julianday(timestamp) < julianday(?)", (cutoff,)).rowcount
+
+
 def monitor():
+    cutoff = datetime.now(timezone.utc) - MONITOR_RETENTION
     folder = DATA / "collector"
     records = []
     for path in sorted(folder.glob("*.ndjson")):
@@ -149,10 +157,12 @@ def monitor():
                 for line in file:
                     try:
                         value = json.loads(line)
-                        if isinstance(value, dict) and "timestamp" in value and "host" in value:
-                            value["source"] = path.stem
-                            records.append(value)
-                    except ValueError:
+                        if isinstance(value, dict) and isinstance(value.get("timestamp"), str) and "host" in value:
+                            timestamp = datetime.fromisoformat(value["timestamp"].replace("Z", "+00:00"))
+                            if timestamp.tzinfo is not None and timestamp >= cutoff:
+                                value["source"] = path.stem
+                                records.append(value)
+                    except (ValueError, TypeError, OverflowError):
                         continue
         except OSError:
             continue

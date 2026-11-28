@@ -26,7 +26,7 @@ from werkzeug.security import check_password_hash
 from werkzeug.serving import make_server
 
 from .access import SAMPLE_HEADER, credentials
-from .storage import ROOT, configs, connect, finish, initialize, monitor, now, read_run
+from .storage import ROOT, configs, connect, finish, initialize, monitor, now, prune_monitor_records, read_run
 
 app = Flask(__name__, static_folder=None, template_folder="web")
 app.config.update(
@@ -430,11 +430,17 @@ if __name__ == "__main__":
     server = make_server("127.0.0.1", 5201, application, threaded=True)
     initialize()
     def collect_monitor():
+        next_cleanup = 0.0
         while True:
             try:
+                if time.monotonic() >= next_cleanup:
+                    deleted = prune_monitor_records()
+                    if deleted:
+                        app.logger.info("保存期間を過ぎた監視データを %s 件整理しました", deleted)
+                    next_cleanup = time.monotonic() + 3600
                 monitor()
             except Exception:
-                app.logger.exception("監視データの保存に失敗しました")
+                app.logger.exception("監視データの保存または整理に失敗しました")
             time.sleep(15)
     threading.Thread(target=collect_monitor, daemon=True).start()
     print("管理画面 http://127.0.0.1:5201/ を起動しました", flush=True)
