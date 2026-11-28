@@ -54,7 +54,7 @@
             </div>
             <div class="pair">
               <div><label for="workers">並列数</label><input name="workers" id="workers" type="number" min="1" max="10" value="2" required><p class="field-help">同時に動かす処理の枠数です。利用者数そのものを保証する値ではありません。</p></div>
-              <div><label for="seconds">実行時間（秒）</label><input name="seconds" id="seconds" type="number" min="3" max="60" value="10" required><p class="field-help">継続・段階負荷の実行時間です。一斉バーストでは指定しません。</p></div>
+              <div><label for="seconds">実行時間（秒）</label><input name="seconds" id="seconds" type="number" min="3" max="60" value="10" required aria-describedby="seconds-help"><p class="field-help" id="seconds-help">一斉バーストでは実行時間を指定しません。表示中の数値は使われません。</p></div>
             </div>
             <section class="execution-preview" aria-labelledby="preview-title">
               <h3 id="preview-title">この設定で行うこと</h3>

@@ -160,6 +160,9 @@ function updateEstimate() {
   const mode = $("mode").value;
   const burst = mode === "burst";
   $("seconds").disabled = burst;
+  $("seconds-help").textContent = burst ?
+    "一斉バーストでは実行時間を指定しません。表示中の数値は使われません。" :
+    "この時間を目安に処理を繰り返します。開始済みの処理が終了するまで待つ場合があります。";
   const engine = $("engine").value;
   const target = selectedTarget();
   const chosen = [...$("scenarios").querySelectorAll("input:checked")].map(input =>

@@ -60,6 +60,7 @@ label, legend { display: block; font-size: .875rem; font-weight: 700; }
 fieldset { margin: .45rem 0; padding: 0; border: 0; }
 legend { margin-bottom: .5rem; }
 select, input:not([type=checkbox]), textarea { width: 100%; min-width: 0; padding: .55rem .68rem; border: 1px solid #bccbd6; border-radius: .48rem; color: inherit; font: inherit; background: white; }
+select:disabled, input:not([type=checkbox]):disabled, textarea:disabled { background: #e7ecef; border-color: #cbd4da; color: #788791; cursor: not-allowed; }
 select { appearance: none; padding-right: 2rem; background-image: linear-gradient(45deg, transparent 50%, #546576 50%), linear-gradient(135deg, #546576 50%, transparent 50%); background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
 .pair label { margin-bottom: .4rem; }
