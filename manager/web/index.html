@@ -115,9 +115,9 @@
         <div id="collector-status" class="table-wrapper"></div>
       </section>
       <section class="card">
-        <header class="card-title"><h2>CPU使用率</h2><p>採取点の間隔が45秒を超える場合は線が途切れます。</p></header>
-        <canvas id="cpu-chart" height="160" aria-label="ローカルLinuxのCPU使用率の推移" role="img"></canvas>
-        <p class="muted" id="chart-caption"></p>
+        <header class="card-title"><h2>CPU使用率</h2><p>グラフを押すと、その時刻のメモリを表示します。45秒を超える欠測は線が途切れます。</p></header>
+        <canvas id="cpu-chart" height="160" tabindex="0" aria-label="CPU使用率の推移。左右の矢印キーで採取時刻を選択できます" aria-describedby="chart-caption" role="img"></canvas>
+        <div class="monitor-selection"><p class="muted" id="chart-caption" aria-live="polite"></p><button id="monitor-latest" type="button" class="outline" disabled>最新に戻す</button></div>
       </section>
       <section class="card">
         <header class="card-title"><h2>コンテナ別メモリ</h2><p id="container-caption"></p></header>

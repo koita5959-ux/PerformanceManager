@@ -12,7 +12,7 @@ const jst = new Intl.DateTimeFormat("ja-JP", {dateStyle: "short", timeStyle: "me
 const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone: "Asia/Tokyo"});
 const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
 const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false,
-  historySort: {key: "created", direction: "desc"}};
+  historySort: {key: "created", direction: "desc"}, monitorPoints: [], monitorTimestamp: null, monitorExpired: false, monitorLatest: null};
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -390,7 +390,7 @@ async function compare() {
   $("comparison-card").scrollIntoView({block: "nearest"});
 }
 
-function graph(records) {
+function graph(points, selected) {
   const canvas = $("cpu-chart");
   const displayWidth = canvas.clientWidth;
   if (!displayWidth) return;
@@ -401,7 +401,6 @@ function graph(records) {
   canvas.style.height = height + "px";
   const context = canvas.getContext("2d");
   context.scale(ratio, ratio);
-  const points = records.filter(record => record.source === "tb1" && record.cpu_percent != null).slice(-60);
   const left = 48, right = displayWidth - 12, top = 16, bottom = height - 30;
   context.font = "13px sans-serif";
   context.fillStyle = "#546576";
@@ -414,30 +413,60 @@ function graph(records) {
     context.stroke();
     context.fillText(percentage + "%", 4, y + 4);
   }
-  if (points.length < 2) {
-    $("chart-caption").textContent = "グラフの表示には2点以上の採取データが必要です。";
-    return;
-  }
+  if (!points.length) return;
   const start = Date.parse(points[0].timestamp);
   const end = Date.parse(points.at(-1).timestamp);
-  if (start === end) return;
+  const xFor = stamp => start === end ? right : left + (right - left) * (stamp - start) / (end - start);
+  const yFor = value => bottom - (bottom - top) * value / 100;
   context.strokeStyle = "#00685c";
   context.lineWidth = 2;
   context.beginPath();
   let previous = null;
   for (const point of points) {
     const stamp = Date.parse(point.timestamp);
-    const x = left + (right - left) * (stamp - start) / (end - start);
-    const y = bottom - (bottom - top) * point.cpu_percent / 100;
+    const x = xFor(stamp), y = yFor(point.cpu_percent);
     if (previous == null || stamp - previous > 45000) context.moveTo(x, y);
     else context.lineTo(x, y);
     previous = stamp;
   }
   context.stroke();
+  if (selected) {
+    const x = xFor(Date.parse(selected.timestamp)), y = yFor(selected.cpu_percent);
+    context.setLineDash([3, 3]);
+    context.strokeStyle = "#355d56";
+    context.lineWidth = 1;
+    context.beginPath(); context.moveTo(x, top); context.lineTo(x, bottom); context.stroke();
+    context.setLineDash([]);
+    context.fillStyle = "#00685c";
+    context.beginPath(); context.arc(x, y, 4, 0, 2 * Math.PI); context.fill();
+    context.strokeStyle = "#ffffff"; context.lineWidth = 1.5; context.stroke();
+  }
+  context.fillStyle = "#546576";
   context.fillText(shortTime.format(start), left, height - 7);
   context.textAlign = "right";
   context.fillText(shortTime.format(end), right, height - 7);
-  $("chart-caption").textContent = "tb1 · " + points.length + "点 · JST";
+}
+
+function renderMonitorSelection() {
+  const points = state.monitorPoints;
+  let selected = points.find(point => point.timestamp === state.monitorTimestamp);
+  if (state.monitorTimestamp && !selected) {
+    state.monitorTimestamp = null;
+    state.monitorExpired = true;
+  }
+  selected = selected || points.at(-1) || state.monitorLatest;
+  const latest = state.monitorTimestamp === null;
+  $("monitor-latest").disabled = latest;
+  $("chart-caption").textContent = points.length ?
+    (state.monitorExpired ? "選択時刻が表示範囲外になったため最新に戻しました。 " : "") +
+      (latest ? "最新のCPU採取点" : "選択中") + "：" + time(selected.timestamp) + " · CPU " + number(selected.cpu_percent) + "%" :
+    "CPUの採取データがありません。メモリは最新の値を表示します。";
+  $("container-caption").textContent = selected ?
+    "tb1 · " + (latest ? "最新" : "選択中") + " · " + time(selected.timestamp) :
+    "CPUと対応する採取データがありません。";
+  table($("container-table"), ["コンテナID", "メモリ"], (selected?.containers || []).map(item =>
+    [item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。");
+  graph(points, points.length ? selected : null);
 }
 
 async function refreshMonitor() {
@@ -448,13 +477,47 @@ async function refreshMonitor() {
       item.mem_available_mib == null ? "—" : number(item.mem_available_mib) + " MiB",
       item.swap_used_mib == null ? "—" : number(item.swap_used_mib) + " MiB"]),
     "監視データがありません。");
-  const latest = data.sources.find(item => item.source === "tb1");
-  $("container-caption").textContent = latest ? "tb1 · " + time(latest.timestamp) :
-    "監視データの取得後に表示されます。";
-  table($("container-table"), ["コンテナID", "メモリ"], (latest?.containers || []).map(item =>
-    [item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。");
-  graph(data.records);
+  state.monitorLatest = data.sources.find(item => item.source === "tb1") || null;
+  state.monitorPoints = data.records.filter(record => record.source === "tb1" &&
+    Number.isFinite(record.cpu_percent) && Number.isFinite(Date.parse(record.timestamp))).slice(-60);
+  renderMonitorSelection();
 }
+
+function selectMonitorPoint(index) {
+  const point = state.monitorPoints[index];
+  if (!point) return;
+  state.monitorTimestamp = point.timestamp;
+  state.monitorExpired = false;
+  renderMonitorSelection();
+}
+
+$("cpu-chart").addEventListener("click", event => {
+  const points = state.monitorPoints;
+  if (!points.length) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const left = 48, right = rect.width - 12;
+  const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left - left) / (right - left)));
+  const start = Date.parse(points[0].timestamp), end = Date.parse(points.at(-1).timestamp);
+  const desired = start + fraction * (end - start);
+  let closest = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (Math.abs(Date.parse(points[i].timestamp) - desired) < Math.abs(Date.parse(points[closest].timestamp) - desired)) closest = i;
+  }
+  selectMonitorPoint(closest);
+});
+
+$("cpu-chart").addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight"].includes(event.key) || !state.monitorPoints.length) return;
+  event.preventDefault();
+  const current = state.monitorTimestamp ? state.monitorPoints.findIndex(point => point.timestamp === state.monitorTimestamp) : state.monitorPoints.length - 1;
+  selectMonitorPoint(Math.max(0, Math.min(state.monitorPoints.length - 1, current + (event.key === "ArrowLeft" ? -1 : 1))));
+});
+
+$("monitor-latest").addEventListener("click", () => {
+  state.monitorTimestamp = null;
+  state.monitorExpired = false;
+  renderMonitorSelection();
+});
 
 async function poll() {
   const connection = $("connection");
