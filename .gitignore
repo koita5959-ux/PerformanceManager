@@ -7,3 +7,5 @@ config/targets.json
 .aws/
 .env
 .env.*
+*.sqlite3-wal
+*.sqlite3-shm

@@ -61,6 +61,7 @@ def main():
                 destination.execute('DELETE FROM public_login_attempts')
                 destination.execute("DELETE FROM sqlite_sequence WHERE name='public_login_attempts'")
                 destination.commit()
+                destination.execute('PRAGMA journal_mode=DELETE')
                 destination.execute('VACUUM')
                 verify_export(destination)
                 counts = {table: destination.execute('SELECT count(*) FROM "' + table + '"').fetchone()[0]
@@ -80,7 +81,7 @@ def main():
                     staging.replace(DESTINATION)
                 finally:
                     staging.unlink(missing_ok=True)
-            print('参照用 DB を更新:', DESTINATION.relative_to(ROOT))
+            print('参照用 DB を更新:', DESTINATION)
 
 
 if __name__ == '__main__':
