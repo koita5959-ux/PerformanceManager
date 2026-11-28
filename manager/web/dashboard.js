@@ -11,7 +11,8 @@ const viewNames = {test: "テスト実行", history: "履歴・比較", monitor:
 const jst = new Intl.DateTimeFormat("ja-JP", {dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Tokyo"});
 const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone: "Asia/Tokyo"});
 const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
-const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false};
+const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false,
+  historySort: {key: "created", direction: "desc"}};
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -46,12 +47,24 @@ async function api(path, body) {
   return data;
 }
 
-function table(container, labels, rows, empty) {
+function table(container, labels, rows, empty, sorting = null) {
   const wrapper = element("table");
   const head = wrapper.createTHead().insertRow();
-  for (const label of labels) {
-    const cell = element("th", label);
+  for (const [index, label] of labels.entries()) {
+    const cell = element("th");
     cell.scope = "col";
+    const key = sorting?.keys[index];
+    if (key) {
+      const active = sorting.current.key === key;
+      if (active) cell.setAttribute("aria-sort", sorting.current.direction === "asc" ? "ascending" : "descending");
+      const button = element("button", label, "sort-button");
+      button.type = "button";
+      button.dataset.sortKey = key;
+      button.setAttribute("aria-label", label + "で並べ替え" + (active ? (sorting.current.direction === "asc" ? "（現在は昇順）" : "（現在は降順）") : ""));
+      button.append(element("span", active ? (sorting.current.direction === "asc" ? " ▲" : " ▼") : " ⇅", "sort-indicator"));
+      button.addEventListener("click", () => sorting.select(key));
+      cell.append(button);
+    } else cell.textContent = label;
     head.append(cell);
   }
   const body = wrapper.createTBody();
@@ -279,9 +292,17 @@ function renderHistory() {
     const text = (run.config.target_name + " " + run.config.release).toLocaleLowerCase("ja-JP");
     return (!query || text.includes(query)) && (!status || run.status === status);
   });
-  const sort = $("history-sort").value;
-  if (sort === "old") visible.reverse();
-  if (sort === "count") visible.sort((a, b) => b.count - a.count);
+  const {key, direction} = state.historySort;
+  const value = run => ({
+    created: () => Date.parse(run.created), target: () => run.config.target_name || "",
+    release: () => run.config.release || "", engine: () => names[run.config.engine] || run.config.engine || "",
+    mode: () => names[run.config.mode] || run.config.mode || "", status: () => names[run.status] || run.status || "",
+    count: () => Number(run.count) || 0
+  })[key]();
+  const compareValues = (a, b) => typeof a === "number" && typeof b === "number" ? a - b :
+    String(a).localeCompare(String(b), "ja", {numeric: true});
+  visible.sort((a, b) => (direction === "asc" ? 1 : -1) * compareValues(value(a), value(b)) ||
+    Date.parse(b.created) - Date.parse(a.created) || String(a.id).localeCompare(String(b.id)));
   const rows = visible.map(run => {
     const choice = element("input");
     choice.type = "checkbox";
@@ -300,7 +321,17 @@ function renderHistory() {
       names[run.config.mode], names[run.status], number(run.count)];
   });
   table($("history-table"), ["比較", "開始（JST）", "対象", "リリース", "方式", "負荷モード", "状態", "件数"],
-    rows, "表示できる履歴がありません。");
+    rows, "表示できる履歴がありません。", {
+      keys: [null, "created", "target", "release", "engine", "mode", "status", "count"],
+      current: state.historySort,
+      select: key => {
+        const previous = state.historySort;
+        state.historySort = {key, direction: previous.key === key && previous.direction === "asc" ? "desc" : "asc"};
+        $("history-sort").value = "custom";
+        renderHistory();
+        $("history-table").querySelector('[data-sort-key="' + key + '"]')?.focus();
+      }
+    });
   $("compare").disabled = state.selected.size !== 2;
 }
 
@@ -466,7 +497,12 @@ $("workers").addEventListener("input", updateEstimate);
 $("seconds").addEventListener("input", updateEstimate);
 $("history-search").addEventListener("input", renderHistory);
 $("history-status").addEventListener("change", renderHistory);
-$("history-sort").addEventListener("change", renderHistory);
+$("history-sort").addEventListener("change", event => {
+  const choices = {recent: {key: "created", direction: "desc"}, old: {key: "created", direction: "asc"},
+    count: {key: "count", direction: "desc"}};
+  if (choices[event.target.value]) state.historySort = choices[event.target.value];
+  renderHistory();
+});
 $("compare").addEventListener("click", () => compare().catch(showError));
 $("logout").addEventListener("click", async () => {
   try {

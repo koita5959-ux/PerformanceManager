@@ -119,6 +119,10 @@ table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 th, td { text-align: left; padding: .58rem .57rem; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
 th { background: #edf3f5; color: #374b5d; }
 td.empty { color: var(--muted); }
+.sort-hint { color: var(--muted); font-size: .8rem; margin: -.35rem 0 .55rem; }
+.sort-button { padding: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: left; }
+.sort-button:hover { color: var(--accent); text-decoration: underline; }
+.sort-indicator { color: var(--accent); font-size: .75rem; }
 .table-link { padding: 0; background: transparent; color: var(--accent); text-decoration: underline; }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .7rem; max-width: 44rem; margin-bottom: 1rem; }
 .filters label { margin-bottom: .4rem; }
