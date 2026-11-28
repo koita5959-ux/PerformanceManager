@@ -54,7 +54,7 @@
               <div><label for="mode">負荷モード</label><select name="mode" id="mode"><option value="burst">一斉バースト</option><option value="steady">継続負荷</option><option value="ramp">段階的に増加</option></select><p class="field-help" id="mode-help">一斉に1回、一定時間繰り返す、または並列枠を段階的に増やす方法です。</p></div>
             </div>
             <div class="pair">
-              <div><label for="workers">並列数</label><input name="workers" id="workers" type="number" min="1" max="10" value="2" required aria-describedby="workers-help"><p class="field-help" id="workers-help">同時に動かす処理の枠数です。利用者数そのものを保証する値ではありません。</p></div>
+              <div><label for="workers">並列数</label><input name="workers" id="workers" type="number" min="1" max="100" value="2" required aria-describedby="workers-help"><p class="field-help" id="workers-help">同時に動かす処理の枠数です。利用者数そのものを保証する値ではありません。</p></div>
               <div><label for="seconds">実行時間（秒）</label><input name="seconds" id="seconds" type="number" min="3" max="60" value="10" required aria-describedby="seconds-help"><p class="field-help" id="seconds-help">一斉バーストでは実行時間を指定しません。表示中の数値は使われません。</p></div>
             </div>
             <div class="form-actions"><button class="primary" id="start" type="submit" disabled>テスト開始</button></div>
@@ -91,7 +91,7 @@
 
     <section id="view-history" class="view" hidden aria-labelledby="view-title">
       <section class="card">
-        <header class="card-title inline history-heading"><div><h2>実行履歴</h2><p>管理DBに保存されたすべての履歴です。2件を選ぶと条件と結果を比較できます。</p></div><button id="compare" class="outline" type="button" disabled>選択した2件を比較</button></header>
+        <header class="card-title inline history-heading"><div><h2>実行履歴</h2><p>テスト終了後14日間保存します。期限を過ぎると計測結果とメモも削除します。2件を選ぶと条件と結果を比較できます。</p></div><button id="compare" class="outline" type="button" disabled>選択した2件を比較</button></header>
         <div class="filters"><div><label for="history-search">対象・リリースで絞り込み</label><input id="history-search" type="search" placeholder="対象またはリリース"></div>
           <div><label for="history-status">実行状態</label><select id="history-status"><option value="">すべて</option><option value="completed">完了</option><option value="stopped">停止</option><option value="failed">実行エラー</option><option value="interrupted">中断</option></select></div><div><label for="history-sort">並べ替え</label><select id="history-sort"><option value="recent">新しい順</option><option value="old">古い順</option><option value="count">件数が多い順</option><option value="custom" disabled>列名で並べ替え中</option></select></div></div>
         <p class="sort-hint">列名を押すと、その項目の昇順・降順に並べ替えられます。</p>
@@ -115,7 +115,7 @@
         <div id="collector-status" class="table-wrapper"></div>
       </section>
       <section class="card">
-        <header class="card-title"><h2>CPU使用率</h2><p>グラフを押すと、その時刻のメモリを表示します。45秒を超える欠測は線が途切れます。</p></header>
+        <header class="card-title"><h2>CPU使用率</h2><p>直近24時間を保存・表示します。期限を過ぎた記録は順次削除します。採取は通常5秒間隔、テスト中は1秒間隔です。グラフを押すと、その時刻のメモリを表示します。45秒を超える欠測は線が途切れます。</p></header>
         <canvas id="cpu-chart" height="160" tabindex="0" aria-label="CPU使用率の推移。左右の矢印キーで採取時刻を選択できます" aria-describedby="chart-caption" role="img"></canvas>
         <div class="monitor-selection"><p class="muted" id="chart-caption" aria-live="polite"></p><button id="monitor-latest" type="button" class="outline" disabled>最新に戻す</button></div>
       </section>

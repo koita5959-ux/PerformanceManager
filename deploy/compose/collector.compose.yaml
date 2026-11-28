@@ -1,7 +1,7 @@
 name: performance-manager
 services:
   collector:
-    image: performance-manager-collector:1.2.0
+    image: performance-manager-collector:1.4.0
     pull_policy: never
     user: "${PM_UID:?PM_UIDを設定してください}:${PM_GID:?PM_GIDを設定してください}"
     environment:

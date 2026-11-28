@@ -27,4 +27,8 @@ CREATE TABLE samples (
 CREATE UNIQUE INDEX active_run ON runs ((1))
                 WHERE status IN ('running', 'stopping');
 
+CREATE INDEX monitor_record_time ON monitor_records(timestamp);
+
+CREATE INDEX run_end_time ON runs(ended);
+
 PRAGMA user_version=3;

@@ -5,14 +5,15 @@ import os
 import signal
 import socket
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic, perf_counter
 from urllib.parse import urlsplit
 
 from .access import run_headers
 from .storage import connect, finish, save_sample
 
-HTTP_LIMIT = 300
-BROWSER_LIMIT = 12
+HTTP_LIMIT = 10000
+BROWSER_LIMIT = 120
 
 
 def milliseconds(start):
@@ -117,6 +118,8 @@ async def browser_sample(browser, config, scenario, run_id):
 async def exercise(run_id, config, stop):
     stop_at = monotonic() + config["seconds"]
     workers = config["workers"]
+    if config["engine"] in ("http", "mixed"):
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=workers))
     scenarios = config["scenarios"]
     count = {"http": 0, "browser": 0}
     sequence = 0
@@ -153,7 +156,7 @@ async def exercise(run_id, config, stop):
             if config["mode"] == "burst":
                 return
             try:
-                await asyncio.wait_for(stop.wait(), timeout=0.20)
+                await asyncio.wait_for(stop.wait(), timeout=0.02 if engine == "http" else 0.20)
             except asyncio.TimeoutError:
                 pass
 

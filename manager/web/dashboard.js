@@ -13,6 +13,7 @@ const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone
 const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
 const state = {targets: [], localSpecs: null, history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false,
   historySort: {key: "created", direction: "desc"}, monitorPoints: [], monitorTimestamp: null, monitorExpired: false, monitorLatest: null,
+  monitorDetail: null, monitorStart: null, monitorEnd: null, monitorChartFetched: 0, monitorCursor: null,
   containerSort: {key: "name", direction: "asc"}};
 
 function element(tag, value, className) {
@@ -162,7 +163,7 @@ function renderSettings() {
     return label;
   });
   $("scenarios").replaceChildren(...tiles);
-  const cap = Math.min(target.max_workers, $("engine").value === "browser" ? 2 : 10);
+  const cap = Math.min(target.max_workers, $("engine").value === "browser" ? 2 : 100);
   $("workers").max = cap;
   if (+$("workers").value > cap) $("workers").value = cap;
   const rampOption = $("mode").querySelector('option[value="ramp"]');
@@ -255,7 +256,7 @@ function updateEstimate() {
       lines.push("選択を確認：一斉バーストではシナリオ数を並列数以下にしてください。HTTP＋ブラウザーでは1件のみ選べます。");
     }
   }
-  lines.push("上限：" + (engine === "mixed" ? "HTTP 300件、ブラウザー 12件" : engine === "http" ? "HTTP 300件" : "ブラウザー 12件") + "。途中で上限に達すると、その方式の実行を終了します。");
+  lines.push("上限：" + (engine === "mixed" ? "HTTP 10,000件、ブラウザー 120件" : engine === "http" ? "HTTP 10,000件" : "ブラウザー 120件") + "。途中で上限に達すると、その方式の実行を終了します。");
   if (!burst) lines.push("設定時間を過ぎても、開始済みの処理の完了を待つ場合があります。");
   $("execution-preview").replaceChildren(...lines.map(line => element("p", line)));
 }
@@ -433,9 +434,8 @@ function graph(points, selected) {
     context.stroke();
     context.fillText(percentage + "%", 4, y + 4);
   }
-  if (!points.length) return;
-  const start = Date.parse(points[0].timestamp);
-  const end = Date.parse(points.at(-1).timestamp);
+  const start = state.monitorStart, end = state.monitorEnd;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return;
   const xFor = stamp => start === end ? right : left + (right - left) * (stamp - start) / (end - start);
   const yFor = value => bottom - (bottom - top) * value / 100;
   context.strokeStyle = "#00685c";
@@ -462,20 +462,21 @@ function graph(points, selected) {
     context.strokeStyle = "#ffffff"; context.lineWidth = 1.5; context.stroke();
   }
   context.fillStyle = "#546576";
-  context.fillText(shortTime.format(start), left, height - 7);
+  context.fillText(jst.format(start), left, height - 7);
   context.textAlign = "right";
-  context.fillText(shortTime.format(end), right, height - 7);
+  context.fillText(jst.format(end), right, height - 7);
 }
 
 function renderMonitorSelection() {
   const points = state.monitorPoints;
-  let selected = points.find(point => point.timestamp === state.monitorTimestamp);
-  if (state.monitorTimestamp && !selected) {
+  const selectedPoint = points.find(point => point.timestamp === state.monitorTimestamp);
+  if (state.monitorTimestamp && !selectedPoint) {
     state.monitorTimestamp = null;
     state.monitorExpired = true;
   }
-  selected = selected || points.at(-1) || state.monitorLatest;
   const latest = state.monitorTimestamp === null;
+  const selected = latest ? state.monitorLatest :
+    (state.monitorDetail?.timestamp === state.monitorTimestamp ? state.monitorDetail : selectedPoint);
   $("monitor-latest").disabled = latest;
   $("chart-caption").textContent = points.length ?
     (state.monitorExpired ? "選択時刻が表示範囲外になったため最新に戻しました。 " : "") +
@@ -515,11 +516,11 @@ function renderMonitorSelection() {
       }
     });
   if (focusedSort) $("container-table").querySelector('[data-sort-key="' + focusedSort + '"]')?.focus({preventScroll: true});
-  graph(points, points.length ? selected : null);
+  graph(points, latest ? points.at(-1) : selectedPoint);
 }
 
 async function refreshMonitor() {
-  const data = await api("monitor");
+  const data = await api("monitor?latest=1");
   table($("collector-status"), ["採取元", "状態", "最新（JST）", "CPU", "利用可能メモリ", "Swap使用"],
     data.sources.map(item => [item.source, item.stale ? "欠測" : "取得中", time(item.timestamp),
       item.cpu_percent == null ? "—" : number(item.cpu_percent) + "%",
@@ -527,17 +528,33 @@ async function refreshMonitor() {
       item.swap_used_mib == null ? "—" : number(item.swap_used_mib) + " MiB"]),
     "監視データがありません。");
   state.monitorLatest = data.sources.find(item => item.source === "tb1") || null;
-  state.monitorPoints = data.records.filter(record => record.source === "tb1" &&
-    Number.isFinite(record.cpu_percent) && Number.isFinite(Date.parse(record.timestamp))).slice(-60);
+  if (!state.monitorEnd || Date.now() - state.monitorChartFetched >= 1000) {
+    const chart = await api("monitor/chart" + (state.monitorCursor ? "?after=" + encodeURIComponent(state.monitorCursor) : ""));
+    state.monitorStart = Date.parse(chart.start);
+    state.monitorEnd = Date.parse(chart.end);
+    if (chart.records.length) state.monitorCursor = chart.records.at(-1).timestamp;
+    state.monitorPoints = [...state.monitorPoints, ...chart.records.filter(record =>
+      Number.isFinite(record.cpu_percent) && Number.isFinite(Date.parse(record.timestamp)))].filter(point =>
+      Date.parse(point.timestamp) >= state.monitorStart);
+    state.monitorChartFetched = Date.now();
+  }
   renderMonitorSelection();
 }
 
-function selectMonitorPoint(index) {
+async function selectMonitorPoint(index) {
   const point = state.monitorPoints[index];
   if (!point) return;
   state.monitorTimestamp = point.timestamp;
+  state.monitorDetail = null;
   state.monitorExpired = false;
   renderMonitorSelection();
+  try {
+    const detail = await api("monitor/point?timestamp=" + encodeURIComponent(point.timestamp));
+    if (state.monitorTimestamp === point.timestamp) {
+      state.monitorDetail = detail;
+      renderMonitorSelection();
+    }
+  } catch (error) { showError(error); }
 }
 
 $("cpu-chart").addEventListener("click", event => {
@@ -546,7 +563,7 @@ $("cpu-chart").addEventListener("click", event => {
   const rect = event.currentTarget.getBoundingClientRect();
   const left = 48, right = rect.width - 12;
   const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left - left) / (right - left)));
-  const start = Date.parse(points[0].timestamp), end = Date.parse(points.at(-1).timestamp);
+  const start = state.monitorStart, end = state.monitorEnd;
   const desired = start + fraction * (end - start);
   let closest = 0;
   for (let i = 1; i < points.length; i++) {
@@ -564,6 +581,7 @@ $("cpu-chart").addEventListener("keydown", event => {
 
 $("monitor-latest").addEventListener("click", () => {
   state.monitorTimestamp = null;
+  state.monitorDetail = null;
   state.monitorExpired = false;
   renderMonitorSelection();
 });
@@ -582,7 +600,7 @@ async function poll() {
     connection.lastChild.textContent = "接続を確認してください";
     connection.classList.add("offline");
   } finally {
-    window.setTimeout(poll, 1800);
+    window.setTimeout(poll, 1000);
   }
 }
 

@@ -7,7 +7,12 @@ const source = process.env.PM_SOURCE || "tb1";
 if (!/^[a-z0-9][a-z0-9-]{0,32}$/.test(source)) throw new Error("採取元名の形式が不正です");
 const base = "/host";
 const destination = path.join("/out", source + ".ndjson");
-const grain = 15_000;
+const normalGrain = 5_000;
+const runGrain = 1_000;
+const activityFile = path.join("/out", ".run-active");
+let lastSample = 0;
+let lastCleanup = 0;
+const retentionMs = 24 * 60 * 60 * 1000;
 const maxBytes = 1_000_000;
 let previousCpu;
 
@@ -90,6 +95,55 @@ function sample() {
   }
 }
 
-sample();
-const interval = setInterval(sample, grain);
+
+function pruneFiles(now) {
+  for (const file of [destination, destination + ".previous"]) {
+    try {
+      const text = fs.readFileSync(file, "utf8");
+      const lines = text.split("\n");
+      let removed = false;
+      const keep = lines.filter(line => {
+        if (!line) return true;
+        try {
+          const stamp = Date.parse(JSON.parse(line).timestamp);
+          if (Number.isFinite(stamp) && stamp < now - retentionMs) {
+            removed = true;
+            return false;
+          }
+        } catch { /* 読み取れない行は保持する。 */ }
+        return true;
+      });
+      if (removed) {
+        const temporary = file + ".retention-tmp";
+        fs.writeFileSync(temporary, keep.join("\n"), {encoding: "utf8", mode: 0o640});
+        fs.renameSync(temporary, file);
+      }
+    } catch (error) {
+      if (error.code !== "ENOENT") console.error("監視ファイルを整理できません", error.code);
+    }
+  }
+}
+
+function tick() {
+  const now = Date.now();
+  if (now - lastCleanup >= 60_000) {
+    pruneFiles(now);
+    lastCleanup = now;
+  }
+  let active = false;
+  try {
+    const age = now - fs.statSync(activityFile).mtimeMs;
+    active = age >= -5000 && age < 4000;
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("負荷試験状態を確認できません", error.code);
+  }
+  const grain = active ? runGrain : normalGrain;
+  if (now - lastSample >= grain - 50) {
+    sample();
+    lastSample = now;
+  }
+}
+
+tick();
+const interval = setInterval(tick, 1000);
 process.on("SIGTERM", () => clearInterval(interval));

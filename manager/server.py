@@ -1,4 +1,6 @@
 import csv
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor
 import io
 import json
 import logging
@@ -27,7 +29,7 @@ from werkzeug.security import check_password_hash
 from werkzeug.serving import make_server
 
 from .access import SAMPLE_HEADER, credentials
-from .storage import ROOT, configs, connect, finish, initialize, monitor, now, prune_monitor_records, read_run
+from .storage import ROOT, configs, connect, finish, initialize, monitor, now, prune_monitor_records, prune_test_runs, read_run
 
 app = Flask(__name__, static_folder=None, template_folder="web")
 app.config.update(
@@ -59,7 +61,29 @@ class ManagementSession(SecureCookieSessionInterface):
 
 app.session_interface = ManagementSession()
 
-SAMPLE_LABELS = {"fast": "即時応答", "delay": "遅延応答", "fail": "意図的な失敗", "stream": "ストリーミング"}
+SAMPLE_LABELS = {"fast": "即時応答", "delay": "遅延応答", "fail": "意図的な失敗", "stream": "ストリーミング", "cpu": "CPU負荷"}
+SAMPLE_CPU_POOL = None
+SAMPLE_CPU_LOCK = threading.Lock()
+
+
+def sample_cpu_work():
+    """一定のCPU時間を消費する、専用サンプル向けの計算。"""
+    deadline = time.process_time() + 0.25
+    value = 1
+    while time.process_time() < deadline:
+        for _ in range(10000):
+            value = (value * 1664525 + 1013904223) & 0xffffffff
+    return value
+
+
+def sample_cpu_pool():
+    global SAMPLE_CPU_POOL
+    with SAMPLE_CPU_LOCK:
+        if SAMPLE_CPU_POOL is None:
+            SAMPLE_CPU_POOL = ProcessPoolExecutor(
+                max_workers=min(8, len(os.sched_getaffinity(0))),
+                mp_context=multiprocessing.get_context("spawn"))
+        return SAMPLE_CPU_POOL
 
 
 @app.before_request
@@ -299,7 +323,7 @@ def parse_run(body):
     mode = body.get("mode")
     if mode not in ("burst", "steady", "ramp"):
         abort(400, "負荷モードを選択してください")
-    limit = min(2 if engine == "browser" else 10, target["max_workers"])
+    limit = min(2 if engine == "browser" else 100, target["max_workers"])
     workers, seconds, ids = (body.get(key) for key in ("workers", "seconds", "scenarios"))
     if type(workers) is not int or type(seconds) is not int or not 1 <= workers <= limit or not 3 <= seconds <= 60:
         abort(400, f"並列数は1〜{limit}、時間は3〜60秒で指定してください")
@@ -335,13 +359,19 @@ def runner_request(path, body=None):
 
 def collect_run(run_id, timeout):
     deadline = time.monotonic() + timeout
+    after = 0
+    received = set()
     try:
         while time.monotonic() < deadline:
-            result = runner_request("/runs/" + run_id)
+            result = runner_request("/runs/" + run_id + "?after=" + str(after))
             with connect() as db:
                 for sample in result["samples"]:
                     db.execute("INSERT OR IGNORE INTO samples VALUES (?,?,?,?,?,?,?,?,?)", tuple(
                         sample[key] for key in ("run_id", "sequence", "engine", "scenario", "timestamp", "status", "elapsed", "first_visible", "code")))
+            received.update(sample["sequence"] for sample in result["samples"])
+            while after + 1 in received:
+                after += 1
+                received.remove(after)
             if result["status"] not in ("running", "stopping"):
                 finish(run_id, result["status"], result["reason"])
                 return
@@ -417,7 +447,44 @@ def monitor_status():
     threshold = (datetime.now(timezone.utc) - timedelta(seconds=45)).isoformat()
     for event in events:
         sources[event["source"]] = {**event, "stale": event["timestamp"] < threshold}
-    return jsonify(sources=list(sources.values()), records=events)
+    return jsonify(sources=list(sources.values()), records=[] if request.args.get("latest") == "1" else events)
+
+
+@app.get("/api/monitor/chart")
+def monitor_chart():
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(days=1)
+    after = request.args.get("after", "")
+    if after:
+        try:
+            parsed_after = datetime.fromisoformat(after.replace("Z", "+00:00"))
+            if parsed_after.tzinfo is None or len(after) > 64:
+                raise ValueError
+            start_query = max(start, parsed_after.astimezone(timezone.utc))
+        except ValueError:
+            abort(400, "採取時刻を確認してください")
+    else:
+        start_query = start
+    with connect() as db:
+        rows = db.execute("""SELECT timestamp, json_extract(payload, '$.cpu_percent') AS cpu_percent
+                             FROM monitor_records WHERE source=? AND timestamp>? AND timestamp<=?
+                             ORDER BY timestamp""",
+                          ("tb1", start_query.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                           end.isoformat(timespec="milliseconds").replace("+00:00", "Z"))).fetchall()
+    return jsonify(start=start.isoformat(), end=end.isoformat(), records=[dict(row) for row in rows])
+
+
+@app.get("/api/monitor/point")
+def monitor_point():
+    timestamp = request.args.get("timestamp", "")
+    if not timestamp or len(timestamp) > 64:
+        abort(400, "採取時刻を確認してください")
+    with connect() as db:
+        row = db.execute("SELECT payload FROM monitor_records WHERE source=? AND timestamp=?",
+                         ("tb1", timestamp)).fetchone()
+    if row is None:
+        abort(404, "採取データが見つかりません")
+    return jsonify(json.loads(row["payload"]))
 
 
 @app.get("/sample/<key>")
@@ -433,6 +500,9 @@ def sample_page(key):
 
 @app.get("/sample/api/<key>")
 def sample_response(key):
+    if key == "cpu":
+        sample_cpu_pool().submit(sample_cpu_work).result()
+        return Response("CPU計算が完了しました\n", content_type="text/plain; charset=utf-8")
     if key == "fast":
         return Response("完了\n", content_type="text/plain; charset=utf-8")
     if key == "delay":
@@ -463,13 +533,18 @@ if __name__ == "__main__":
             try:
                 if time.monotonic() >= next_cleanup:
                     deleted = prune_monitor_records()
-                    if deleted:
-                        app.logger.info("保存期間を過ぎた監視データを %s 件整理しました", deleted)
-                    next_cleanup = time.monotonic() + 3600
+                    deleted_runs = prune_test_runs()
+                    if deleted or deleted_runs:
+                        app.logger.info("保存期限を過ぎた監視データ %s 件、テスト履歴 %s 件を整理しました", deleted, deleted_runs)
+                    next_cleanup = time.monotonic() + 60
+                with LOCK:
+                    active = bool(PROCESSES)
+                if active:
+                    (ROOT / "data" / "collector" / ".run-active").touch()
                 monitor()
             except Exception:
                 app.logger.exception("監視データの保存または整理に失敗しました")
-            time.sleep(15)
+            time.sleep(1)
     threading.Thread(target=collect_monitor, daemon=True).start()
     print("管理画面 http://127.0.0.1:5201/ を起動しました", flush=True)
     server.serve_forever()

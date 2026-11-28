@@ -6,9 +6,10 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 from flask import Flask, abort, jsonify, request
-from manager.storage import connect, finish, initialize, now
+from manager.storage import connect, finish, initialize, now, prune_test_runs
 
 app = Flask(__name__)
 TOKEN = os.environ['PM_RUNNER_TOKEN']
@@ -61,11 +62,17 @@ def start(run_id):
 
 @app.get('/runs/<run_id>')
 def status(run_id):
+    after = request.args.get('after', '0')
+    if len(after) > 19 or not after.isascii() or not after.isdigit():
+        abort(400)
+    after = int(after)
+    if after > 2**63 - 1:
+        abort(400)
     with connect() as db:
         row = db.execute('SELECT status,ended,reason FROM runs WHERE id=?', (run_id,)).fetchone()
         if row is None:
             abort(404)
-        samples = [dict(s) for s in db.execute('SELECT * FROM samples WHERE run_id=? ORDER BY sequence', (run_id,))]
+        samples = [dict(s) for s in db.execute('SELECT * FROM samples WHERE run_id=? AND sequence>? ORDER BY sequence', (run_id, after))]
     return jsonify(**dict(row), samples=samples)
 
 @app.post('/runs/<run_id>/stop')
@@ -83,4 +90,12 @@ def stop(run_id):
 
 if __name__ == '__main__':
     initialize()
+    def prune_results():
+        while True:
+            try:
+                prune_test_runs()
+            except Exception as error:
+                app.logger.error('期限切れ結果を整理できません: %s', type(error).__name__)
+            time.sleep(60)
+    threading.Thread(target=prune_results, daemon=True).start()
     app.run(host='127.0.0.1', port=5202, threaded=True, use_reloader=False)

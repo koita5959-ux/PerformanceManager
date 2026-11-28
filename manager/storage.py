@@ -10,7 +10,8 @@ DATA = Path(os.environ.get("PM_DATA", ROOT / "data")).resolve()
 DB = DATA / "runs.sqlite3"
 SAMPLE_ORIGIN = "http://127.0.0.1:5201"
 ACTIVE = ("running", "stopping")
-MONITOR_RETENTION = timedelta(days=7)
+MONITOR_RETENTION = timedelta(days=1)
+RUN_RETENTION = timedelta(days=14)
 
 
 def now():
@@ -53,6 +54,8 @@ def initialize():
                 source TEXT NOT NULL, timestamp TEXT NOT NULL, payload TEXT NOT NULL,
                 PRIMARY KEY (source, timestamp)
             );
+            CREATE INDEX IF NOT EXISTS monitor_record_time ON monitor_records(timestamp);
+            CREATE INDEX IF NOT EXISTS run_end_time ON runs(ended);
             PRAGMA user_version=3;
         """)
         db.execute("""UPDATE runs SET ended=?, status='interrupted', reason='管理アプリが再起動しました'
@@ -63,14 +66,15 @@ def configs():
     config = ROOT / "config" / "targets.json"
     targets = [{
         "id": "sample", "name": "専用サンプル", "origin": SAMPLE_ORIGIN,
-        "release": "demo-v1", "max_workers": 10,
+        "release": "demo-v1", "max_workers": 100,
         "scenarios": [
             {"id": key, "name": label, "http_path": "/sample/api/" + key,
              "browser_path": "/sample/" + key, "click": "#sample-start",
              "done": "#sample-result[data-state=done]", "error": "#sample-result[data-state=error]",
              "first": "#sample-result[data-first=yes]"}
             for key, label in (("fast", "即時応答"), ("delay", "遅延応答"),
-                               ("fail", "意図的な失敗"), ("stream", "ストリーミング"))
+                               ("fail", "意図的な失敗"), ("stream", "ストリーミング"),
+                               ("cpu", "CPU負荷"))
         ],
     }]
     if config.is_file():
@@ -138,6 +142,16 @@ def read_run(row, db, detailed=False):
         run["samples"] = samples
         run["summary"] = summaries(samples)
     return run
+
+
+
+def prune_test_runs():
+    cutoff = (datetime.now(timezone.utc) - RUN_RETENTION).isoformat()
+    with connect() as db:
+        parameters = (cutoff,)
+        expired = "status NOT IN ('running','stopping') AND ended IS NOT NULL AND julianday(ended) < julianday(?)"
+        db.execute("DELETE FROM samples WHERE run_id IN (SELECT id FROM runs WHERE " + expired + ")", parameters)
+        return db.execute("DELETE FROM runs WHERE " + expired, parameters).rowcount
 
 
 def prune_monitor_records():
