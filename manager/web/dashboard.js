@@ -164,6 +164,12 @@ function updateEstimate() {
     "一斉バーストでは実行時間を指定しません。表示中の数値は使われません。" :
     "この時間を目安に処理を繰り返します。開始済みの処理が終了するまで待つ場合があります。";
   const engine = $("engine").value;
+  const engineHelp = {
+    http: "リクエストの開始から応答を最後まで受け取るまでを測ります。通信時間も含み、画面の表示時間は含みません。",
+    browser: "画面の操作から結果の表示条件を確認し、次の描画機会を経るまでを測ります。操作前のページ読み込みは含みません。",
+    mixed: "HTTPとブラウザーの両方を別々に実行して測ります。異なる実行のため、差をそのまま表示処理の時間とは扱えません。"
+  };
+  $("engine-help").textContent = engineHelp[engine];
   const target = selectedTarget();
   const chosen = [...$("scenarios").querySelectorAll("input:checked")].map(input =>
     target?.scenarios.find(scenario => scenario.id === input.value)?.name).filter(Boolean);
