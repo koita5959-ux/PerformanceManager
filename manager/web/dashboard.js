@@ -74,9 +74,14 @@ function table(container, labels, rows, empty) {
 
 function setView(view) {
   state.view = view;
-  const available = state.environment === "linux";
-  $("environment-title").textContent = "接続先：" + (available ? "開発用 Linux" : "さくら VPS（未設定）");
-  $("environment-hint").textContent = available ? "tb1 · ローカル管理" : "未設定 · 接続していません";
+  const allHistory = view === "history";
+  const available = allHistory || state.environment === "linux";
+  $("environment-select").disabled = allHistory;
+  $("environment-select").value = allHistory ? "all" : state.environment;
+  $("environment-title").textContent = allHistory ? "対象：すべての接続先の履歴" :
+    "接続先：" + (available ? "開発用 Linux" : "さくら VPS（未設定）");
+  $("environment-hint").textContent = allHistory ? "履歴・比較は全接続先が対象です" :
+    available ? "tb1 · ローカル管理" : "未設定 · 接続していません";
   $("environment-unavailable").hidden = available;
   $("linux-run-warning").hidden = available || !["running", "stopping"].includes(state.run?.status);
   const unavailableMessages = {

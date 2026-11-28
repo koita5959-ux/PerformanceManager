@@ -210,7 +210,7 @@ def bootstrap():
 def list_runs():
     with connect() as db:
         rows = db.execute("""SELECT runs.*, (SELECT COUNT(*) FROM samples WHERE run_id=runs.id) AS count
-                             FROM runs ORDER BY created DESC, id DESC LIMIT 100""").fetchall()
+                             FROM runs ORDER BY created DESC, id DESC""").fetchall()
     return jsonify([{**dict(row), "config": json.loads(row["config"])} for row in rows])
 
 

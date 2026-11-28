@@ -25,6 +25,7 @@ body { background: var(--background); color: var(--ink); margin: 0; min-height: 
 .environment-switcher { margin: 0 .55rem 1.6rem; }
 .environment-switcher label { color: #c2d2dd; margin-bottom: .45rem; }
 .environment-switcher select { background-color: #fff; color: #172b3b; font-size: .9rem; }
+.environment-switcher select:disabled { background-color: #cbd4d9; border-color: #aebdc5; color: #52636b; cursor: not-allowed; }
 .environment-switcher small { display: block; margin-top: .45rem; color: #c2d2dd; font-size: .75rem; }
 nav { display: grid; gap: .35rem; }
 nav button { background: transparent; text-align: left; color: #d4e1e8; width: 100%; border-color: transparent; }

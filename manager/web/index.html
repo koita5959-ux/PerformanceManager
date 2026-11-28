@@ -13,6 +13,7 @@
     <div class="environment-switcher">
       <label for="environment-select">接続先</label>
       <select id="environment-select" aria-describedby="environment-hint">
+        <option value="all" hidden>すべての接続先</option>
         <option value="linux">開発用 Linux</option>
         <option value="vps">さくら VPS（未設定）</option>
       </select>
@@ -90,7 +91,7 @@
 
     <section id="view-history" class="view" hidden aria-labelledby="view-title">
       <section class="card">
-        <header class="card-title inline history-heading"><div><h2>実行履歴</h2><p>2件を選ぶと条件と結果を比較できます。</p></div><button id="compare" class="outline" type="button" disabled>選択した2件を比較</button></header>
+        <header class="card-title inline history-heading"><div><h2>実行履歴</h2><p>管理DBに保存されたすべての履歴です。2件を選ぶと条件と結果を比較できます。</p></div><button id="compare" class="outline" type="button" disabled>選択した2件を比較</button></header>
         <div class="filters"><div><label for="history-search">対象・リリースで絞り込み</label><input id="history-search" type="search" placeholder="対象またはリリース"></div>
           <div><label for="history-status">実行状態</label><select id="history-status"><option value="">すべて</option><option value="completed">完了</option><option value="stopped">停止</option><option value="failed">実行エラー</option><option value="interrupted">中断</option></select></div><div><label for="history-sort">並べ替え</label><select id="history-sort"><option value="recent">新しい順</option><option value="old">古い順</option><option value="count">件数が多い順</option></select></div></div>
         <div id="history-table" class="table-wrapper"></div>
