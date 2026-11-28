@@ -10,17 +10,34 @@
 <body>
   <aside class="sidebar">
     <a class="brand" href="./"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Performance<br>Manager</span></a>
+    <div class="environment-switcher">
+      <label for="environment-select">接続先</label>
+      <select id="environment-select" aria-describedby="environment-hint">
+        <option value="linux">開発用 Linux</option>
+        <option value="vps">さくら VPS（未設定）</option>
+      </select>
+      <small id="environment-hint">tb1 · ローカル管理</small>
+    </div>
     <nav aria-label="管理メニュー">
       <button type="button" data-view="test" aria-current="page">テスト実行</button>
       <button type="button" data-view="history">履歴・比較</button>
       <button type="button" data-view="monitor">サーバー監視</button>
     </nav>
-    <div class="environment"><span class="dot"></span><div>開発用 Linux<small>tb1 · ローカル管理</small></div></div>
+
   </aside>
 
   <main>
-    <header class="top"><div><p class="overline">性能評価</p><h1 id="view-title">テスト実行</h1></div><div class="toolbar"><span class="connection" id="connection"><span class="dot"></span>接続を確認中</span><button type="button" id="logout" class="outline">ログアウト</button></div></header>
+    <header class="top"><div><p class="overline" id="environment-title">接続先：開発用 Linux</p><h1 id="view-title">テスト実行</h1></div><div class="toolbar"><span class="connection" id="connection"><span class="dot"></span>接続を確認中</span><button type="button" id="logout" class="outline">ログアウト</button></div></header>
     <p role="status" id="notice" class="notice" hidden></p>
+
+    <section id="environment-unavailable" class="card unavailable" hidden aria-live="polite">
+      <span class="unavailable-icon" aria-hidden="true">!</span>
+      <div><h2>さくら VPS はまだ設定されていません</h2>
+        <p id="unavailable-message">接続先を設定すると、テストを実行できるようになります。</p>
+        <p>開発用 Linux の情報を確認するには、「接続先」で切り替えてください。</p>
+        <p id="linux-run-warning" hidden>開発用 Linux のテストは実行中です。停止するには接続先を戻してください。</p>
+      </div>
+    </section>
 
     <section id="view-test" class="view" aria-labelledby="view-title">
       <div class="run-grid">

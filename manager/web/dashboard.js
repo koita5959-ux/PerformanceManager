@@ -11,7 +11,7 @@ const viewNames = {test: "テスト実行", history: "履歴・比較", monitor:
 const jst = new Intl.DateTimeFormat("ja-JP", {dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Tokyo"});
 const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone: "Asia/Tokyo"});
 const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
-const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", busy: false};
+const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false};
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -74,8 +74,19 @@ function table(container, labels, rows, empty) {
 
 function setView(view) {
   state.view = view;
+  const available = state.environment === "linux";
+  $("environment-title").textContent = "接続先：" + (available ? "開発用 Linux" : "さくら VPS（未設定）");
+  $("environment-hint").textContent = available ? "tb1 · ローカル管理" : "未設定 · 接続していません";
+  $("environment-unavailable").hidden = available;
+  $("linux-run-warning").hidden = available || !["running", "stopping"].includes(state.run?.status);
+  const unavailableMessages = {
+    test: "接続先を設定すると、テストを実行できるようになります。",
+    history: "接続先を設定すると、実行履歴を確認できるようになります。",
+    monitor: "接続先を設定すると、監視情報を確認できるようになります。"
+  };
+  $("unavailable-message").textContent = unavailableMessages[view];
   for (const [key, label] of Object.entries(viewNames)) {
-    $("view-" + key).hidden = key !== view;
+    $("view-" + key).hidden = !available || key !== view;
     const button = document.querySelector("[data-view=" + key + "]");
     if (key === view) {
       button.setAttribute("aria-current", "page");
@@ -83,8 +94,8 @@ function setView(view) {
     } else button.removeAttribute("aria-current");
   }
   notice("");
-  if (view === "history") refreshHistory().catch(showError);
-  if (view === "monitor") refreshMonitor().catch(showError);
+  if (available && view === "history") refreshHistory().catch(showError);
+  if (available && view === "monitor") refreshMonitor().catch(showError);
 }
 
 function showError(error) { notice(error.message || "接続を確認してください。", true); }
@@ -134,6 +145,7 @@ function renderSummary(container, run) {
 function live(run) {
   const active = ["running", "stopping"].includes(run.status);
   state.run = run;
+  $("linux-run-warning").hidden = state.environment === "linux" || !active;
   $("run-state").textContent = names[run.status];
   $("run-state").className = "badge " + run.status;
   $("run-subtitle").textContent = run.config.target_name + " · " + time(run.created);
@@ -317,7 +329,7 @@ async function poll() {
     else $("start").disabled = state.busy || !state.targets.length;
     connection.lastChild.textContent = "管理サーバーに接続中";
     connection.classList.remove("offline");
-    if (state.view === "monitor") await refreshMonitor();
+    if (state.environment === "linux" && state.view === "monitor") await refreshMonitor();
   } catch (error) {
     connection.lastChild.textContent = "接続を確認してください";
     connection.classList.add("offline");
@@ -325,6 +337,15 @@ async function poll() {
     window.setTimeout(poll, 1800);
   }
 }
+
+$("environment-select").addEventListener("change", event => {
+  state.environment = event.target.value;
+  state.selected.clear();
+  state.detail = null;
+  $("detail-card").hidden = true;
+  $("comparison-card").hidden = true;
+  setView(state.view);
+});
 
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
 $("target").addEventListener("change", () => {$("scenarios").replaceChildren(); renderSettings();});
@@ -343,6 +364,7 @@ $("logout").addEventListener("click", async () => {
 
 $("test-form").addEventListener("submit", async event => {
   event.preventDefault();
+  if (state.environment !== "linux") return;
   notice("");
   state.busy = true;
   $("start").disabled = true;

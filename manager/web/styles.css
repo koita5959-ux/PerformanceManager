@@ -17,11 +17,15 @@
 body { background: var(--background); color: var(--ink); margin: 0; min-height: 100vh; display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); }
 [hidden] { display: none !important; }
 .sidebar { position: sticky; top: 0; height: 100vh; background: var(--nav); color: #eef6f7; padding: 2rem 1.1rem 1.35rem; display: flex; flex-direction: column; }
-.brand { color: inherit; text-decoration: none; display: flex; align-items: center; gap: .85rem; margin: 0 .55rem 2.9rem; font-size: 1.03rem; line-height: 1.16; letter-spacing: .015em; font-weight: 800; }
+.brand { color: inherit; text-decoration: none; display: flex; align-items: center; gap: .85rem; margin: 0 .55rem 2rem; font-size: 1.03rem; line-height: 1.16; letter-spacing: .015em; font-weight: 800; }
 .mark { width: 2.3rem; height: 2.3rem; border-radius: .6rem; background: #85d6ba; display: flex; gap: .2rem; align-items: end; justify-content: center; padding: .55rem; }
 .mark i { display: block; width: .25rem; height: .42rem; border-radius: .12rem; background: #0d443e; }
 .mark i:nth-child(2) { height: .8rem; }
 .mark i:nth-child(3) { height: 1.15rem; }
+.environment-switcher { margin: 0 .55rem 1.6rem; }
+.environment-switcher label { color: #c2d2dd; margin-bottom: .45rem; }
+.environment-switcher select { background-color: #fff; color: #172b3b; font-size: .9rem; }
+.environment-switcher small { display: block; margin-top: .45rem; color: #c2d2dd; font-size: .75rem; }
 nav { display: grid; gap: .35rem; }
 nav button { background: transparent; text-align: left; color: #d4e1e8; width: 100%; border-color: transparent; }
 nav button:hover, nav button[aria-current] { background: #284455; color: white; }
@@ -43,6 +47,9 @@ h2 { font-size: 1.125rem; line-height: 1.45; }
 .badge.running, .badge.stopping { color: #084e83; background: #e5f0fb; }
 .badge.stopped, .badge.interrupted { color: #5c5364; background: #edf0f3; }
 .view { display: grid; gap: 1rem; }
+.unavailable { display: flex; align-items: flex-start; gap: 1rem; max-width: 48rem; }
+.unavailable-icon { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: 50%; background: #edf3f5; color: #546576; font-weight: 800; }
+.unavailable p { color: var(--muted); font-size: .9rem; line-height: 1.7; margin-top: .4rem; }
 .run-grid { display: grid; grid-template-columns: minmax(19rem, 1.03fr) minmax(19rem, 1fr); gap: 1rem; align-items: start; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: .9rem; padding: clamp(1rem, 2vw, 1.55rem); }
 .card-title { padding-bottom: 1rem; }
@@ -118,6 +125,7 @@ td.empty { color: var(--muted); }
   .sidebar { position: static; height: auto; padding: .95rem 1.05rem; }
   .brand { margin: 0 0 .7rem; }
   .brand br { display: none; }
+  .environment-switcher { margin: 0 0 .8rem; max-width: 23rem; }
   .sidebar nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   nav button { text-align: center; padding-inline: .2rem; }
   .environment { display: none; }
