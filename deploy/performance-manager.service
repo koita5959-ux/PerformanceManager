@@ -1,0 +1,19 @@
+[Unit]
+Description=PerformanceManager local control and results
+
+[Service]
+Type=simple
+WorkingDirectory=%h/services/PerformanceManager_App
+ExecStart=/usr/bin/python3 -m manager.server
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONUTF8=1
+Environment=TZ=Asia/Tokyo
+UMask=0027
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+TimeoutStopSec=8
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

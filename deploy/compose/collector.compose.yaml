@@ -1,0 +1,26 @@
+name: performance-manager
+services:
+  collector:
+    image: performance-manager-collector:1.0.0
+    pull_policy: never
+    user: "${PM_UID:?PM_UIDを設定してください}:${PM_GID:?PM_GIDを設定してください}"
+    environment:
+      TZ: Asia/Tokyo
+      LANG: C.UTF-8
+      PM_SOURCE: "${PM_SOURCE:-tb1}"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.20
+    volumes:
+      - /proc/stat:/host/stat:ro
+      - /proc/meminfo:/host/meminfo:ro
+      - /proc/loadavg:/host/loadavg:ro
+      - /sys/fs/cgroup:/host/cgroup:ro
+      - ../../services/PerformanceManager_App/data/collector:/out

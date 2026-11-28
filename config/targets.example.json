@@ -1,0 +1,17 @@
+[
+  {
+    "id": "internal-example",
+    "name": "検証用アプリの設定例",
+    "origin": "http://127.0.0.1:8080",
+    "release": "local-v1",
+    "max_workers": 2,
+    "approved": false,
+    "scenarios": [
+      {
+        "id": "health",
+        "name": "読み取り専用のヘルスチェック",
+        "http_path": "/health"
+      }
+    ]
+  }
+]

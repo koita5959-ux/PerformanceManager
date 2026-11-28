@@ -1,0 +1,89 @@
+# PerformanceManager
+
+開発用Linuxサーバーで動くストレステスト管理アプリ。Windowsのブラウザーから操作する。
+
+## 画面を開く
+
+ブラウザーで [https://taskboard.asuscomm.com/performance-manager/](https://taskboard.asuscomm.com/performance-manager/) を開く。SSH転送を使う場合は、Windowsのエクスプローラーから **open-performance-manager.cmd** を開く。
+
+- SSH転送を使う場合のURLは http://127.0.0.1:5201/
+- 管理画面では共通パスワードを入力する。ユーザー名は不要。離席前は右上の「ログアウト」を使う。
+- 最初は「専用サンプル」で「即時応答」または「遅延応答」を選び、「テスト開始」を押す。
+- 「ストリーミング」と「HTTP＋ブラウザー」を選ぶと、HTTP応答とブラウザーの初回・最終表示を同じ実行で確認できる。
+- 「継続負荷」または「段階的に増加」では、実行中に「テスト停止」が使える。
+- 「履歴・比較」で2件を比較できる。実行日時を開くとCSV・JSON、操作メモが使える。
+- 「サーバー監視」で開発用LinuxのCPU・メモリと取得できたコンテナ別メモリを確認できる。
+
+## Linux側の運用
+
+Managerはsystemdのユーザーサービス。Flask、Python 3.10以降を使用する。ブラウザー計測にはDocker内のPlaywrightとChromiumを使用する。管理画面・制御APIはTCP 5201のループバックのみ。実行結果は data/runs.sqlite3 に保存する。
+
+    systemctl --user status performance-manager.service
+    systemctl --user start performance-manager.service
+    systemctl --user stop performance-manager.service
+    journalctl --user -u performance-manager.service -n 80
+
+ユーザーサービスを登録する場合は開発ユーザーで実行する。
+
+    install -D -m 0644 deploy/performance-manager.service ~/.config/systemd/user/performance-manager.service
+    systemctl --user daemon-reload
+    systemctl --user enable --now performance-manager.service
+
+共通パスワードを変更する場合は、プロジェクトルートで python3 -m manager.access を実行し、管理サービスを再起動する。パスワードのハッシュとセッション鍵は data/access.json（権限600）に保存される。変更後は再ログインが必要になる。
+
+tb1では管理サービスがSSHログインなしでも稼働するようユーザーのlingerを有効にしている。
+
+## Docker Collector
+
+Docker の運用定義は `~/docker-templates/PerformanceManager/` に置き、ソースと管理側 DB は `~/services/PerformanceManager_App/` で管理する。
+
+Collectorは独立したコンテナで、既存アプリのComposeと別に管理する。Dockerソケットと公開ポートは使わない。ホスト情報を読み取り、15秒間隔で data/collector/ 以下へ書き出す。初回のCPU使用率は差分が揃った時点から表示する。取得元の最終時刻が45秒以上前なら欠測扱いになる。
+
+    mkdir -p data/collector
+    export PM_UID="$(id -u)" PM_GID="$(id -g)"
+    docker build -t performance-manager-collector:1.0.0 collector
+    docker compose -f ~/docker-templates/PerformanceManager/collector.compose.yaml up -d
+    docker compose -f ~/docker-templates/PerformanceManager/collector.compose.yaml ps
+
+停止は同じ環境変数を設定して docker compose -f ~/docker-templates/PerformanceManager/collector.compose.yaml stop を実行する。VPSへ展開する場合はローカルで検証したイメージを移送し、採取元名、権限、保存先を現地で確認する。
+
+## 専用サンプル以外の追加
+
+config/targets.example.json を参考に config/targets.json を作る。アプリID、オリジン、リリース、上限、シナリオを記載する。承認済みの対象だけ approved を true にする。HTTPはGETのみ。Chromeは同一オリジンのGET・HEADを許可し、操作の対象、完了、失敗、初回表示をDOMセレクターで定義する。初期設定にはローカル専用サンプルだけを含む。
+
+## 動作確認
+
+開発用Linuxで python3 tests/smoke.py を実行すると、管理パスワードの入力後、Chromeでログイン、主要操作、ログアウトを確認できる。専用サンプルからの実行結果は履歴に残る。
+
+## 現在の実装範囲
+
+- HTTP計測はPython製Runner。k6による外部実行や固定到着率の試験は今後の項目。
+- Chrome計測は操作を受け取ってから、ブラウザーが次の描画機会に完了条件を確認するまで。初回表示と最終表示を分けて記録する。
+- 監視はCPU・メモリ・Swap・ロード・対応するcgroupのコンテナ別メモリを採取する。対象アプリのログ照合と外部監視取り込みは今後の項目。
+- Nginxの登録情報は deploy/nginx-registration.md を参照。
+
+## Docker Runner
+
+管理アプリと負荷実行を分離する構成を追加した。Runner は Docker コンテナ内の API（ホストの 127.0.0.1:5202 のみ）で指示を受け、コンテナ内の一時 DB に記録した結果を管理側が取得し、管理側の SQLite に保存する。監視データも Manager の稼働中に Collector のファイルから SQLite に取り込む。管理 DB は Runner と共有しない。
+
+初回に認証キーを作り、Docker イメージをビルドして起動する。これはローカル環境向けの手順であり、実行前に Docker の権限と利用環境を確認する。
+
+    python3 deploy/setup-runner-token.py
+    export PM_RUNNER_TOKEN="$(cat data/runner-token)"
+    docker compose -f ~/docker-templates/PerformanceManager/runner.compose.yaml up -d --build
+    docker compose -f ~/docker-templates/PerformanceManager/runner.compose.yaml ps
+
+Manager に新しいコードを反映するには管理サービスの再起動が必要。Runner はホストネットワークを使うため、この Linux のループバック上の専用サンプルにも接続できる。対象の `127.0.0.1` は Runner が動くホストを指す。停止は `docker compose -f ~/docker-templates/PerformanceManager/runner.compose.yaml stop`。コンテナの再作成で Runner 内の一時データは消えるが、取得済みの結果は管理側 DB に残る。
+
+Runner が未起動または認証キー不一致の場合、テストは開始できない。管理側が停止中の監視データは Collector の容量制限付きファイルに残る範囲のみ取得できる。Runner・Collector とも VPS への安全な通信、データ再送、環境選択、運用手順は未実装であり、このまま VPS に配置しない。Runner API の認証と Chromium の起動は確認済み。負荷試験の開始・停止・結果保存の一連の動作は未検証。通信断時の結果再取得と監視データの保存期間管理も未実装。
+
+## Git と Docker 定義の管理
+
+Git リポジトリはこの管理ディレクトリーに置き、VPS に Git の履歴や開発用ファイルを配備しない。`data/`、実際の対象設定、認証情報とローカル環境の設定は Git に含めない。VPS 向けの配備方法や軽量化は、VPS 導入時に別途検討する。
+
+Docker Compose の原本は `deploy/compose/` で Git 管理し、実際の運用には `~/docker-templates/PerformanceManager/` の同名ファイルを使用する。原本を変更したら運用側との差分を確認し、適用前に運用側に独自の変更がないか確認する。
+
+    diff -u deploy/compose/runner.compose.yaml ~/docker-templates/PerformanceManager/runner.compose.yaml
+    diff -u deploy/compose/collector.compose.yaml ~/docker-templates/PerformanceManager/collector.compose.yaml
+
+適用する場合は、必要に応じて運用側のファイルをバックアップしてから原本をコピーし、Compose の設定検証後に対象コンテナを更新する。原本内の相対パスは運用先を基準としており、運用先の Compose ファイルから実行する。

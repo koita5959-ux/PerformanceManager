@@ -1,0 +1,2 @@
+Flask==2.3.3
+Playwright==1.58.0

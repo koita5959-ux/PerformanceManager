@@ -1,0 +1,26 @@
+name: performance-manager-runner
+services:
+  runner:
+    build:
+      context: ../../services/PerformanceManager_App
+      dockerfile: runner/Dockerfile
+    network_mode: host
+    environment:
+      TZ: Asia/Tokyo
+      LANG: C.UTF-8
+      HOME: /tmp
+      PM_BROWSER_CHANNEL: chromium
+      PM_RUNNER_TOKEN: "${PM_RUNNER_TOKEN:?PM_RUNNER_TOKENを設定してください}"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 256
+    shm_size: 256m

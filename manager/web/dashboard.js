@@ -1,0 +1,394 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const names = {
+  http: "HTTP", browser: "ブラウザー", mixed: "HTTP＋ブラウザー",
+  burst: "一斉バースト", steady: "継続負荷", ramp: "段階的に増加",
+  running: "実行中", stopping: "停止処理中", completed: "完了",
+  stopped: "停止", failed: "実行エラー", interrupted: "中断"
+};
+const viewNames = {test: "テスト実行", history: "履歴・比較", monitor: "サーバー監視"};
+const jst = new Intl.DateTimeFormat("ja-JP", {dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Tokyo"});
+const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone: "Asia/Tokyo"});
+const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
+const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", busy: false};
+
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value !== undefined) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+
+function number(value) { return value == null ? "—" : formatter.format(value); }
+function time(value) { return value ? jst.format(new Date(value)) : "—"; }
+function rate(ok, count) { return count ? number(ok * 100 / count) + "%" : "—"; }
+function scenarioName(run, id) { return run.config.scenarios.find(scenario => scenario.id === id)?.name || id; }
+
+function notice(message, error = false) {
+  $("notice").hidden = !message;
+  $("notice").classList.toggle("error", error);
+  $("notice").textContent = message || "";
+}
+
+async function api(path, body) {
+  const options = body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json", "X-PerformanceManager": "local"},
+    body: JSON.stringify(body)
+  };
+  const response = await fetch("api/" + path, options);
+  if (response.status === 401) {
+    window.location.replace("login");
+    throw new Error("管理画面にログインしてください。");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "データを取得できませんでした。");
+  return data;
+}
+
+function table(container, labels, rows, empty) {
+  const wrapper = element("table");
+  const head = wrapper.createTHead().insertRow();
+  for (const label of labels) {
+    const cell = element("th", label);
+    cell.scope = "col";
+    head.append(cell);
+  }
+  const body = wrapper.createTBody();
+  if (!rows.length) {
+    const cell = body.insertRow().insertCell();
+    cell.textContent = empty;
+    cell.colSpan = labels.length;
+    cell.className = "empty";
+  }
+  for (const row of rows) {
+    const line = body.insertRow();
+    for (const value of row) {
+      const cell = line.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else cell.textContent = value;
+    }
+  }
+  container.replaceChildren(wrapper);
+}
+
+function setView(view) {
+  state.view = view;
+  for (const [key, label] of Object.entries(viewNames)) {
+    $("view-" + key).hidden = key !== view;
+    const button = document.querySelector("[data-view=" + key + "]");
+    if (key === view) {
+      button.setAttribute("aria-current", "page");
+      $("view-title").textContent = label;
+    } else button.removeAttribute("aria-current");
+  }
+  notice("");
+  if (view === "history") refreshHistory().catch(showError);
+  if (view === "monitor") refreshMonitor().catch(showError);
+}
+
+function showError(error) { notice(error.message || "接続を確認してください。", true); }
+function selectedTarget() { return state.targets.find(target => target.id === $("target").value); }
+
+function renderSettings() {
+  const target = selectedTarget();
+  if (!target) return;
+  const previous = [...$("scenarios").querySelectorAll("input:checked")].map(input => input.value);
+  const tiles = target.scenarios.map((scenario, index) => {
+    const engine = $("engine").value;
+    const label = element("label", undefined, "choice");
+    const box = element("input");
+    box.type = "checkbox";
+    box.name = "scenario";
+    box.value = scenario.id;
+    box.disabled = (engine !== "browser" && !scenario.http) || (engine !== "http" && !scenario.browser);
+    box.checked = !box.disabled && (previous.length ? previous.includes(scenario.id) : index === 0);
+    label.append(box, document.createTextNode(scenario.name));
+    return label;
+  });
+  $("scenarios").replaceChildren(...tiles);
+  const cap = Math.min(target.max_workers, $("engine").value === "browser" ? 2 : 10);
+  $("workers").max = cap;
+  if (+$("workers").value > cap) $("workers").value = cap;
+  updateEstimate();
+}
+
+function updateEstimate() {
+  const burst = $("mode").value === "burst";
+  $("seconds").disabled = burst;
+  const engine = $("engine").value;
+  const limits = engine === "mixed" ? "HTTP 300件・ブラウザー 12件" : engine === "http" ? "HTTP 300件" : "ブラウザー 12件";
+  $("estimate").textContent = burst ? "各並列枠で1回実行します。" :
+    "設定時間内に繰り返します。上限 " + limits + "。";
+  if (engine === "mixed") $("estimate").textContent += " ブラウザーは別に1枠で計測します。";
+}
+
+function renderSummary(container, run) {
+  const rows = run.summary.map(item => [names[item.engine], scenarioName(run, item.scenario),
+    number(item.count), rate(item.ok, item.count), number(item.failed + item.timeouts),
+    number(item.p50), number(item.p95), number(item.p99), number(item.max), number(item.first_p50)]);
+  table(container, ["方式", "シナリオ", "件数", "成功率", "失敗等", "p50 ms", "p95 ms",
+    "p99 ms", "最大 ms", "初回表示 p50 ms"], rows, "計測データがありません。");
+}
+
+function live(run) {
+  const active = ["running", "stopping"].includes(run.status);
+  state.run = run;
+  $("run-state").textContent = names[run.status];
+  $("run-state").className = "badge " + run.status;
+  $("run-subtitle").textContent = run.config.target_name + " · " + time(run.created);
+  const successes = run.summary.reduce((sum, row) => sum + row.ok, 0);
+  $("stat-count").textContent = number(run.count);
+  $("stat-ok").textContent = number(successes);
+  $("stat-errors").textContent = number(run.count - successes);
+  $("run-reason").hidden = !run.reason;
+  $("run-reason").textContent = run.reason || "";
+  $("stop").hidden = !active;
+  $("stop").disabled = run.status === "stopping";
+  $("to-history").hidden = active;
+  $("start").disabled = active || state.busy || !state.targets.length;
+  renderSummary($("live-summary"), run);
+}
+
+async function refreshHistory() {
+  state.history = await api("runs");
+  renderHistory();
+}
+
+function renderHistory() {
+  const query = $("history-search").value.trim().toLocaleLowerCase("ja-JP");
+  const status = $("history-status").value;
+  const visible = state.history.filter(run => {
+    const text = (run.config.target_name + " " + run.config.release).toLocaleLowerCase("ja-JP");
+    return (!query || text.includes(query)) && (!status || run.status === status);
+  });
+  const sort = $("history-sort").value;
+  if (sort === "old") visible.reverse();
+  if (sort === "count") visible.sort((a, b) => b.count - a.count);
+  const rows = visible.map(run => {
+    const choice = element("input");
+    choice.type = "checkbox";
+    choice.checked = state.selected.has(run.id);
+    choice.disabled = !choice.checked && state.selected.size >= 2;
+    choice.setAttribute("aria-label", time(run.created) + " の実行を比較に選ぶ");
+    choice.addEventListener("change", () => {
+      if (choice.checked) state.selected.add(run.id);
+      else state.selected.delete(run.id);
+      renderHistory();
+    });
+    const details = element("button", time(run.created), "table-link");
+    details.type = "button";
+    details.addEventListener("click", () => openDetails(run.id).catch(showError));
+    return [choice, details, run.config.target_name, run.config.release, names[run.config.engine],
+      names[run.config.mode], names[run.status], number(run.count)];
+  });
+  table($("history-table"), ["比較", "開始（JST）", "対象", "リリース", "方式", "負荷モード", "状態", "件数"],
+    rows, "表示できる履歴がありません。");
+  $("compare").disabled = state.selected.size !== 2;
+}
+
+async function openDetails(id) {
+  const run = await api("runs/" + id);
+  state.detail = run;
+  $("detail-card").hidden = false;
+  $("detail-caption").textContent = time(run.created) + " · " + run.config.target_name + " · " +
+    run.config.release + " · " + names[run.status];
+  $("download-csv").href = "api/runs/" + id + "/csv";
+  $("download-json").href = "api/runs/" + id;
+  $("download-json").download = "run-" + id + ".json";
+  $("run-note").value = run.note || "";
+  renderSummary($("detail-summary"), run);
+  $("detail-monitor").textContent = "同時刻の監視データを確認中";
+  const monitor = await api("monitor");
+  if (state.detail?.id !== id) return;
+  const range = monitor.records.filter(event => event.source === "tb1" &&
+    Date.parse(event.timestamp) >= Date.parse(run.created) && Date.parse(event.timestamp) <= Date.parse(run.ended || new Date()));
+  const cpu = range.map(event => event.cpu_percent).filter(value => Number.isFinite(value));
+  const cpuLabel = cpu.length ? " · 最大CPU " + number(Math.max(...cpu)) + "%" : "";
+  $("detail-monitor").textContent = range.length ?
+    "同時刻のtb1監視データ " + range.length + "件" + cpuLabel :
+    "テスト期間内のtb1監視データは、この画面の取得範囲にありません。";
+}
+
+function comparisonSignature({config}) {
+  return JSON.stringify([config.target, config.origin, config.engine, config.mode, config.workers,
+    config.seconds, config.scenarios]);
+}
+
+async function compare() {
+  const [first, second] = await Promise.all([...state.selected].map(id => api("runs/" + id)));
+  if (!first || !second) return;
+  $("comparison-card").hidden = false;
+  const metrics = new Map();
+  for (const [index, run] of [first, second].entries()) {
+    for (const row of run.summary) {
+      const key = row.engine + "/" + row.scenario;
+      if (!metrics.has(key)) metrics.set(key, {title: names[row.engine] + " / " + scenarioName(run, row.scenario)});
+      metrics.get(key)[index] = row;
+    }
+  }
+  const title = run => time(run.created) + " " + run.config.release;
+  const display = metric => metric ? number(metric.p95) + " / " + rate(metric.ok, metric.count) +
+    " / " + number(metric.count) + "件" : "—";
+  const settings = run => [run.config.target_name, names[run.config.engine], names[run.config.mode],
+    run.config.workers + "並列", run.config.seconds + "秒",
+    run.config.scenarios.map(scenario => scenario.name).join("・")].join(" · ");
+  $("comparison-caption").textContent = comparisonSignature(first) === comparisonSignature(second) ?
+    "同じ実行設定です。数値は p95（ms） / 成功率 / 件数です。" :
+    "実行設定が異なります。条件を確認してから結果を比較してください。数値は p95（ms） / 成功率 / 件数です。";
+  table($("comparison-table"), ["条件・計測", title(first), title(second)],
+    [["実行条件", settings(first), settings(second)],
+      ...[...metrics.values()].map(metric => [metric.title, display(metric[0]), display(metric[1])])], "");
+  $("comparison-card").scrollIntoView({block: "nearest"});
+}
+
+function graph(records) {
+  const canvas = $("cpu-chart");
+  const displayWidth = canvas.clientWidth;
+  if (!displayWidth) return;
+  const ratio = window.devicePixelRatio || 1;
+  const height = 230;
+  canvas.width = Math.round(displayWidth * ratio);
+  canvas.height = height * ratio;
+  canvas.style.height = height + "px";
+  const context = canvas.getContext("2d");
+  context.scale(ratio, ratio);
+  const points = records.filter(record => record.source === "tb1" && record.cpu_percent != null).slice(-60);
+  const left = 48, right = displayWidth - 12, top = 16, bottom = height - 30;
+  context.font = "13px sans-serif";
+  context.fillStyle = "#546576";
+  for (const percentage of [0, 25, 50, 75, 100]) {
+    const y = bottom - (bottom - top) * percentage / 100;
+    context.strokeStyle = "#dce4ea";
+    context.beginPath();
+    context.moveTo(left, y);
+    context.lineTo(right, y);
+    context.stroke();
+    context.fillText(percentage + "%", 4, y + 4);
+  }
+  if (points.length < 2) {
+    $("chart-caption").textContent = "グラフの表示には2点以上の採取データが必要です。";
+    return;
+  }
+  const start = Date.parse(points[0].timestamp);
+  const end = Date.parse(points.at(-1).timestamp);
+  if (start === end) return;
+  context.strokeStyle = "#00685c";
+  context.lineWidth = 2;
+  context.beginPath();
+  let previous = null;
+  for (const point of points) {
+    const stamp = Date.parse(point.timestamp);
+    const x = left + (right - left) * (stamp - start) / (end - start);
+    const y = bottom - (bottom - top) * point.cpu_percent / 100;
+    if (previous == null || stamp - previous > 45000) context.moveTo(x, y);
+    else context.lineTo(x, y);
+    previous = stamp;
+  }
+  context.stroke();
+  context.fillText(shortTime.format(start), left, height - 7);
+  context.textAlign = "right";
+  context.fillText(shortTime.format(end), right, height - 7);
+  $("chart-caption").textContent = "tb1 · " + points.length + "点 · JST";
+}
+
+async function refreshMonitor() {
+  const data = await api("monitor");
+  table($("collector-status"), ["採取元", "状態", "最新（JST）", "CPU", "利用可能メモリ", "Swap使用"],
+    data.sources.map(item => [item.source, item.stale ? "欠測" : "取得中", time(item.timestamp),
+      item.cpu_percent == null ? "—" : number(item.cpu_percent) + "%",
+      item.mem_available_mib == null ? "—" : number(item.mem_available_mib) + " MiB",
+      item.swap_used_mib == null ? "—" : number(item.swap_used_mib) + " MiB"]),
+    "監視データがありません。");
+  const latest = data.sources.find(item => item.source === "tb1");
+  $("container-caption").textContent = latest ? "tb1 · " + time(latest.timestamp) :
+    "監視データの取得後に表示されます。";
+  table($("container-table"), ["コンテナID", "メモリ"], (latest?.containers || []).map(item =>
+    [item.id.slice(0, 12), number(item.memory_mib) + " MiB"]), "取得できる項目がありません。");
+  graph(data.records);
+}
+
+async function poll() {
+  const connection = $("connection");
+  try {
+    const runs = await api("runs");
+    const selected = runs.find(run => ["running", "stopping"].includes(run.status)) || runs[0];
+    if (selected) live(await api("runs/" + selected.id));
+    else $("start").disabled = state.busy || !state.targets.length;
+    connection.lastChild.textContent = "管理サーバーに接続中";
+    connection.classList.remove("offline");
+    if (state.view === "monitor") await refreshMonitor();
+  } catch (error) {
+    connection.lastChild.textContent = "接続を確認してください";
+    connection.classList.add("offline");
+  } finally {
+    window.setTimeout(poll, 1800);
+  }
+}
+
+document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
+$("target").addEventListener("change", () => {$("scenarios").replaceChildren(); renderSettings();});
+$("engine").addEventListener("change", renderSettings);
+$("mode").addEventListener("change", updateEstimate);
+$("history-search").addEventListener("input", renderHistory);
+$("history-status").addEventListener("change", renderHistory);
+$("history-sort").addEventListener("change", renderHistory);
+$("compare").addEventListener("click", () => compare().catch(showError));
+$("logout").addEventListener("click", async () => {
+  try {
+    await api("logout", {});
+    window.location.replace("login");
+  } catch (error) { showError(error); }
+});
+
+$("test-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  notice("");
+  state.busy = true;
+  $("start").disabled = true;
+  try {
+    const config = {
+      target: $("target").value, engine: $("engine").value, mode: $("mode").value,
+      workers: +$("workers").value, seconds: $("mode").value === "burst" ? 3 : +$("seconds").value,
+      scenarios: new FormData(event.currentTarget).getAll("scenario")
+    };
+    const result = await api("runs", config);
+    live(await api("runs/" + result.id));
+  } catch (error) {
+    showError(error);
+  } finally {
+    state.busy = false;
+    $("start").disabled = ["running", "stopping"].includes(state.run?.status) || !state.targets.length;
+  }
+});
+
+$("stop").addEventListener("click", async () => {
+  if (!state.run) return;
+  $("stop").disabled = true;
+  try {
+    await api("runs/" + state.run.id + "/stop", {});
+    live(await api("runs/" + state.run.id));
+  } catch (error) {
+    showError(error);
+    $("stop").disabled = false;
+  }
+});
+
+$("to-history").addEventListener("click", () => {
+  setView("history");
+  if (state.run) openDetails(state.run.id).catch(showError);
+});
+$("note-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!state.detail) return;
+  try {
+    await api("runs/" + state.detail.id + "/note", {note: $("run-note").value});
+    notice("メモを保存しました。");
+  } catch (error) { showError(error); }
+});
+
+api("bootstrap").then(data => {
+  state.targets = data.targets;
+  $("target").replaceChildren(...state.targets.map(target => new Option(target.name + " · " + target.release, target.id)));
+  renderSettings();
+}).catch(showError).finally(poll);

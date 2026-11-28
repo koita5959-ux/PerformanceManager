@@ -1,0 +1,9 @@
+data/
+__pycache__/
+*.pyc
+config/targets.json
+.codex/
+.agents/
+.aws/
+.env
+.env.*
