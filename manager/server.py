@@ -3,6 +3,7 @@ import io
 import json
 import logging
 import os
+import platform
 import re
 import secrets
 import signal
@@ -195,6 +196,33 @@ def assets(name):
     return send_from_directory(WEB, name)
 
 
+def local_host_specs():
+    cpu_model = None
+    memory = {}
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as source:
+            for line in source:
+                key, separator, value = line.partition(":")
+                if separator and key.strip() in ("model name", "Hardware"):
+                    cpu_model = value.strip()
+                    break
+    except OSError:
+        pass
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as source:
+            for line in source:
+                key, separator, value = line.partition(":")
+                if separator and key in ("MemTotal", "SwapTotal"):
+                    fields = value.split()
+                    if len(fields) >= 2 and fields[0].isdigit() and fields[1] == "kB":
+                        memory[key] = int(fields[0]) / 1024
+    except OSError:
+        pass
+    return {"cpu_model": cpu_model or platform.machine() or None,
+            "logical_cpus": os.cpu_count(), "memory_mib": memory.get("MemTotal"),
+            "swap_mib": memory.get("SwapTotal")}
+
+
 @app.get("/api/bootstrap")
 def bootstrap():
     targets = [{"id": t["id"], "name": t["name"], "release": t["release"],
@@ -203,7 +231,7 @@ def bootstrap():
                      "http": bool(s.get("http_path")), "browser": bool(s.get("browser_path"))}
                     for s in t["scenarios"]]}
                for t in configs() if t["id"] == "sample" or t.get("approved") is True]
-    return jsonify(targets=targets)
+    return jsonify(targets=targets, local_specs=local_host_specs())
 
 
 @app.get("/api/runs")

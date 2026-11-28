@@ -11,7 +11,7 @@ const viewNames = {test: "テスト実行", history: "履歴・比較", monitor:
 const jst = new Intl.DateTimeFormat("ja-JP", {dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Tokyo"});
 const shortTime = new Intl.DateTimeFormat("ja-JP", {timeStyle: "short", timeZone: "Asia/Tokyo"});
 const formatter = new Intl.NumberFormat("ja-JP", {maximumFractionDigits: 1});
-const state = {targets: [], history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false,
+const state = {targets: [], localSpecs: null, history: [], selected: new Set(), run: null, detail: null, view: "test", environment: "linux", busy: false,
   historySort: {key: "created", direction: "desc"}, monitorPoints: [], monitorTimestamp: null, monitorExpired: false, monitorLatest: null,
   containerSort: {key: "name", direction: "asc"}};
 
@@ -86,14 +86,33 @@ function table(container, labels, rows, empty, sorting = null) {
   container.replaceChildren(wrapper);
 }
 
+function updateEnvironmentTitle() {
+  if (state.view === "history") {
+    $("environment-title").textContent = "対象：すべての接続先の履歴";
+    return;
+  }
+  if (state.environment !== "linux") {
+    $("environment-title").textContent = "接続先：さくら VPS（未設定）　｜　スペック：未設定";
+    return;
+  }
+  const specs = state.localSpecs;
+  if (!specs) {
+    $("environment-title").textContent = "接続先：開発用 Linux　｜　スペック：取得中";
+    return;
+  }
+  const gib = value => Number.isFinite(value) ? number(value / 1024) + " GiB" : "未取得";
+  const cpu = specs.cpu_model || "未取得";
+  const cores = Number.isInteger(specs.logical_cpus) ? specs.logical_cpus + "論理CPU" : "論理CPU数未取得";
+  $("environment-title").textContent = "接続先：開発用 Linux　｜　CPU：" + cpu + "（" + cores + "）　｜　メモリ：" + gib(specs.memory_mib) + "　｜　Swap：" + gib(specs.swap_mib);
+}
+
 function setView(view) {
   state.view = view;
   const allHistory = view === "history";
   const available = allHistory || state.environment === "linux";
   $("environment-select").disabled = allHistory;
   $("environment-select").value = allHistory ? "all" : state.environment;
-  $("environment-title").textContent = allHistory ? "対象：すべての接続先の履歴" :
-    "接続先：" + (available ? "開発用 Linux" : "さくら VPS（未設定）");
+  updateEnvironmentTitle();
   $("environment-hint").textContent = allHistory ? "履歴・比較は全接続先が対象です" :
     available ? "tb1 · ローカル管理" : "未設定 · 接続していません";
   $("environment-unavailable").hidden = available;
@@ -659,6 +678,8 @@ $("note-form").addEventListener("submit", async event => {
 
 api("bootstrap").then(data => {
   state.targets = data.targets;
+  state.localSpecs = data.local_specs || {};
+  updateEnvironmentTitle();
   $("target").replaceChildren(...state.targets.map(target => new Option(target.name + " · " + target.release, target.id)));
   renderSettings();
 }).catch(showError).finally(poll);

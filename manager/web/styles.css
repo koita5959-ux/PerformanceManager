@@ -38,10 +38,11 @@ nav button[aria-current] { border-left-color: #85d6ba; }
 main { width: 100%; max-width: 89rem; margin-inline: auto; padding: 1.6rem clamp(1.25rem, 3.4vw, 3.5rem) 2.5rem; }
 .top, .inline, .toolbar, .form-actions { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .top { margin-bottom: 1rem; }
+.top > div:first-child { min-width: 0; max-width: 100%; }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(1.6rem, 3vw, 2.35rem); line-height: 1.3; letter-spacing: .01em; }
 h2 { font-size: 1.125rem; line-height: 1.45; }
-.overline { color: var(--accent); font-size: .875rem; font-weight: 750; letter-spacing: .06em; margin-bottom: .3rem; }
+.overline { color: var(--accent); font-size: .875rem; font-weight: 750; letter-spacing: .02em; margin-bottom: .3rem; white-space: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .connection, .badge { display: inline-flex; align-items: center; gap: .42rem; color: #23594e; background: var(--green-tint); border-radius: 100rem; font-size: .875rem; font-weight: 650; padding: .35rem .66rem; white-space: nowrap; }
 .connection.offline, .badge.failed { color: #963536; background: #fceced; }
 .connection.offline .dot { background: #ba4e49; }
